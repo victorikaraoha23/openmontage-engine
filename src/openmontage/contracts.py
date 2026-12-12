@@ -5,7 +5,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-
 RenderProfile = Literal["portrait", "landscape", "square"]
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 
