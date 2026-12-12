@@ -1,43 +1,64 @@
 # OpenMontage Renderer
 
-The renderer is a standalone Remotion application. Remotion owns the final frame timeline and composition.
+The renderer is a standalone Remotion application. Remotion owns the final frame timeline and composition. The Python worker invokes it as a subprocess and passes validated scene props through a temporary JSON file.
 
 ## Requirements
 
+- Python 3.11+
 - Node.js 20+
 - npm
 
 ## Install and validate
 
-```bash
+\`\`\`bash
 cd renderer
-npm install
+npm ci
 npm run typecheck
-```
+\`\`\`
 
 ## Render a sample
 
-```bash
-npm run render:sample -- --props='{"profile":"portrait","scenes":[{"id":"opening","type":"title","durationInFrames":90,"title":"A sample video","subtitle":"Built from structured scenes."},{"id":"point-one","type":"text","durationInFrames":150,"text":"First scene."},{"id":"point-two","type":"text","durationInFrames":150,"text":"Second scene."}]}'
-```
+\`\`\`bash
+npm run render:sample
+\`\`\`
 
-The default sample is 13 seconds at 30 fps. The total duration is calculated from the sum of each scene's `durationInFrames`.
+The sample uses the typed scene props in \`src/Root.tsx\`. It is a renderer smoke test, not the final production visual system.
 
 Available compositions:
 
-- `OpenMontage-portrait`: 1080x1920
-- `OpenMontage-landscape`: 1920x1080
-- `OpenMontage-square`: 1080x1080
+- \`OpenMontage-portrait\`: 1080x1920
+- \`OpenMontage-landscape\`: 1920x1080
+- \`OpenMontage-square\`: 1080x1080
 
-## Scene contract
+## Python worker integration
 
-Every scene has a unique `id`, a supported `type`, and a positive integer `durationInFrames`.
+From the repository root, install the Python package and start the API and worker in separate terminals:
 
-Supported scene types:
+\`\`\`bash
+python -m pip install -e ".[dev]"
+openmontage api
+openmontage worker
+\`\`\`
 
-- `title`: requires `title`; supports an optional `subtitle`.
-- `text`: requires `text`.
+Submit a job:
 
-Scene durations are explicit frame counts. At 30 fps, 90 frames equal 3 seconds. Scene order in the array is playback order. The renderer rejects empty scenes, duplicate IDs, missing text, and invalid durations.
+\`\`\`bash
+curl -X POST http://127.0.0.1:8000/v1/jobs \\
+  -H "Content-Type: application/json" \\
+  -d '{"title":"A sample video","script":"First sentence. Second sentence.","profile":"portrait"}'
+\`\`\`
 
-All animation is derived from Remotion's current frame. Do not introduce wall-clock timers into timeline-critical animation. Audio-driven timing and richer transitions are separate follow-up work.
+The worker converts the script into a title scene followed by sentence scenes, invokes Remotion, and stores the resulting MP4 at:
+
+\`.openmontage/artifacts/<job-id>/video.mp4\`
+
+Poll \`GET /v1/jobs/<job-id>\` for status and the relative \`artifact_path\`. The API binds to localhost by default; do not expose it publicly without authentication and deployment hardening.
+
+## Configuration
+
+- \`OPENMONTAGE_DATA_DIR\`: local database and artifact root (default: \`.openmontage\`)
+- \`OPENMONTAGE_RENDERER_DIR\`: renderer project directory (default: repository \`renderer/\`)
+- \`OPENMONTAGE_NODE_EXECUTABLE\`: Node executable (default: \`node\`)
+- \`OPENMONTAGE_RENDER_TIMEOUT_SECONDS\`: per-render timeout (default: \`1800\`)
+
+All timeline-critical animation must be derived from Remotion's current frame. Do not introduce wall-clock timers into timeline-critical animation.
