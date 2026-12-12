@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+*.egg-info/
+dist/
+build/
+
+# Node / Remotion
+node_modules/
+.next/
+.turbo/
+out/
+coverage/
+
+# Rendered media and generated artifacts
+renders/
+artifacts/
+*.mp4
+*.mov
+*.webm
+*.wav
+*.mp3
+*.aac
+
+# Local state and logs
+*.log
+.tmp/
+.temp/
+.cache/
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
