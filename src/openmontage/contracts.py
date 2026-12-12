@@ -1,7 +1,7 @@
 """Validated API contracts. These models are the external job boundary."""
 
-from typing import Literal
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
