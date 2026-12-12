@@ -79,7 +79,7 @@ const MotionSceneFrame: React.FC<MotionSceneFrameProps> = ({
 
     if (nodesRef.current) {
       timeline.fromTo(
-        nodesRef.current.children,
+        Array.from(nodesRef.current.children),
         { scale: 0, opacity: 0, transformOrigin: "50% 50%" },
         {
           scale: 1,
