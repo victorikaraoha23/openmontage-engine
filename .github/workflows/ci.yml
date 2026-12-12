@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop, phase-1-engine-core]
+    branches: [main, develop, phase-1-engine-core, phase-2-remotion-foundation]
   pull_request:
     branches: [main, develop]
 
@@ -30,3 +30,20 @@ jobs:
         run: ruff check .
       - name: Run tests
         run: pytest
+
+  renderer:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: renderer
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install renderer
+        run: npm install
+      - name: Typecheck renderer
+        run: npm run typecheck

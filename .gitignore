@@ -43,3 +43,8 @@ artifacts/
 Thumbs.db
 .vscode/
 .idea/
+
+node_modules/
+renderer/node_modules/
+renderer/out/
+renderer/build/
