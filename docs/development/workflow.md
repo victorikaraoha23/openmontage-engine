@@ -5,7 +5,7 @@
 - `main`: production-ready baseline.
 - `develop`: active integration branch.
 - Feature work: short-lived branches created from `develop`, merged by pull request.
-- Production promotion: merge `develop` into `main) only after the agreed verification gates pass.
+- Production promotion: merge `develop` into `main` only after the agreed verification gates pass.
 
 Merges are manual. Do not enable automatic merging.
 
