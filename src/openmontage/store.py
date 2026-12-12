@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -27,7 +28,7 @@ class JobStore:
         return connection
 
     def _initialize(self) -> None:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS jobs (
@@ -60,7 +61,7 @@ class JobStore:
     def create(self, request: JobCreateRequest) -> dict[str, Any]:
         job_id = str(uuid4())
         now = utc_now()
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             connection.execute(
                 """
                 INSERT INTO jobs (id, status, request_json, created_at, updated_at)
@@ -73,7 +74,7 @@ class JobStore:
         return job
 
     def get(self, job_id: str) -> dict[str, Any] | None:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         return self._decode(row)
 
@@ -111,14 +112,14 @@ class JobStore:
             connection.close()
 
     def is_cancel_requested(self, job_id: str) -> bool:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             row = connection.execute(
                 "SELECT cancel_requested FROM jobs WHERE id = ?", (job_id,)
             ).fetchone()
         return row is None or bool(row["cancel_requested"])
 
     def request_cancel(self, job_id: str) -> dict[str, Any] | None:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             connection.execute(
                 """
                 UPDATE jobs
@@ -132,7 +133,7 @@ class JobStore:
         return self.get(job_id)
 
     def mark_succeeded(self, job_id: str, artifact_path: str) -> bool:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             cursor = connection.execute(
                 """
                 UPDATE jobs
@@ -144,7 +145,7 @@ class JobStore:
         return cursor.rowcount == 1
 
     def mark_cancelled(self, job_id: str) -> None:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             connection.execute(
                 """
                 UPDATE jobs SET status = 'cancelled', updated_at = ?
@@ -154,7 +155,7 @@ class JobStore:
             )
 
     def mark_failed(self, job_id: str, error: str) -> None:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             connection.execute(
                 """
                 UPDATE jobs SET status = 'failed', error = ?, updated_at = ?
