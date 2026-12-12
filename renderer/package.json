@@ -5,7 +5,7 @@
   "description": "Deterministic Remotion renderer for OpenMontage",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "render:sample": "remotion render src/index.ts OpenMontageMain out/sample.mp4"
+    "render:sample": "remotion render src/index.ts OpenMontage-portrait out/sample.mp4"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.0",
