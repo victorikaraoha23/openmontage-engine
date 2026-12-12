@@ -13,6 +13,7 @@ type MotionSceneFrameProps = {
   headline: string;
   body?: string;
   portrait: boolean;
+  headlineFontSize: number;
 };
 
 const MotionSceneFrame: React.FC<MotionSceneFrameProps> = ({
@@ -20,6 +21,7 @@ const MotionSceneFrame: React.FC<MotionSceneFrameProps> = ({
   headline,
   body,
   portrait,
+  headlineFontSize,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -165,7 +167,7 @@ const MotionSceneFrame: React.FC<MotionSceneFrameProps> = ({
         style={{
           position: "relative",
           zIndex: 1,
-          fontSize: portrait ? 92 : 104,
+          fontSize: headlineFontSize,
           lineHeight: 1.08,
           fontWeight: 800,
           maxWidth: "92%",
@@ -205,6 +207,7 @@ export const SceneRenderer: React.FC<SceneProps> = ({ scene, portrait }) => {
         headline={scene.title}
         body={scene.subtitle}
         portrait={portrait}
+        headlineFontSize={portrait ? 92 : 104}
       />
     );
   }
@@ -214,6 +217,7 @@ export const SceneRenderer: React.FC<SceneProps> = ({ scene, portrait }) => {
       durationInFrames={scene.durationInFrames}
       headline={scene.text}
       portrait={portrait}
+      headlineFontSize={portrait ? 62 : 68}
     />
   );
 };
