@@ -1,5 +1,3 @@
-import json
-
 from fastapi.testclient import TestClient
 
 from openmontage.api import create_app
