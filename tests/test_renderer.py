@@ -2,12 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from openmontage.renderer import (
-    RemotionRenderer,
-    RenderCancelled,
-    RenderError,
-    build_video_props,
-)
+from openmontage.renderer import RemotionRenderer, RenderError, build_video_props
 
 
 def test_build_video_props_splits_script_into_typed_scenes():
@@ -56,7 +51,39 @@ def test_renderer_cleans_up_temporary_props_after_missing_cli(tmp_path):
     assert not output.with_suffix(".props.json").exists()
 
 
-def test_worker_props_use_only_expected_profile_values():
-    props = build_video_props("Title", "A sentence.", "landscape")
-    assert props["profile"] == "landscape"
-    assert Path("video.mp4").name == "video.mp4"
+def test_renderer_invokes_cli_and_keeps_only_mp4_artifact(tmp_path, monkeypatch):
+    cli = tmp_path / "node_modules" / "@remotion" / "cli" / "dist" / "index.js"
+    cli.parent.mkdir(parents=True)
+    cli.write_text("// mocked CLI", encoding="utf-8")
+    output = tmp_path / "artifacts" / "video.mp4"
+    captured = {}
+
+    class CompletedProcess:
+        returncode = 0
+
+        def poll(self):
+            return 0
+
+    def fake_popen(command, cwd, stdout, stderr):
+        captured["command"] = command
+        captured["cwd"] = cwd
+        props_arg = next(arg for arg in command if arg.startswith("--props="))
+        captured["props"] = Path(props_arg.split("=", 1)[1]).read_text(encoding="utf-8")
+        output.write_bytes(b"mp4")
+        return CompletedProcess()
+
+    monkeypatch.setattr("openmontage.renderer.subprocess.Popen", fake_popen)
+    renderer = RemotionRenderer(tmp_path)
+    props = build_video_props("A title", "A sentence.", "portrait")
+
+    renderer.render(props, output, lambda: False)
+
+    assert output.read_bytes() == b"mp4"
+    assert captured["cwd"] == tmp_path.resolve()
+    assert captured["command"][2:5] == [
+        "render",
+        "src/index.ts",
+        "OpenMontage-portrait",
+    ]
+    assert '"title":"A title"' in captured["props"]
+    assert not output.with_suffix(".props.json").exists()
