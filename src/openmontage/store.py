@@ -124,7 +124,10 @@ class JobStore:
                 """
                 UPDATE jobs
                 SET status = CASE WHEN status = 'queued' THEN 'cancelled' ELSE status END,
-                    cancel_requested = CASE WHEN status = 'running' THEN 1 ELSE cancel_requested END,
+                    cancel_requested = CASE
+                        WHEN status = 'running' THEN 1
+                        ELSE cancel_requested
+                    END,
                     updated_at = ?
                 WHERE id = ? AND status IN ('queued', 'running')
                 """,
