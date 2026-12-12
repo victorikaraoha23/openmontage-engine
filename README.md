@@ -1,0 +1,31 @@
+# OpenMontage Engine
+
+OpenMontage is a reusable, local-first video production engine. It turns validated production specifications into deterministic rendered videos.
+
+The engine owns video production. External workflow tools such as n8n own scheduling, business logic, notifications, and publishing.
+
+## Current status
+
+The repository is being rebuilt from a clean foundation. The first milestone is a reliable local end-to-end render before cloud workers, autonomous planning, or advanced animation systems are introduced.
+
+## Architecture direction
+
+- **Python + FastAPI + Pydantic:** job API and validated contracts.
+- **Remotion:** final composition and deterministic frame-based rendering.
+- **GSAP + SVG:** primary 2D motion-graphics system.
+- **SVG path animation:** ink-motion and illustration reveals.
+- **FFmpeg:** encoding, media inspection, and post-processing utilities.
+- **Blender:** optional specialist 3D pipeline, added after the 2D production path is stable.
+- **Modal:** future cloud execution target, after local rendering is proven.
+
+## Development principles
+
+1. Local-first; prove the complete production path before deploying workers.
+2. Remotion is the master timeline and final compositor.
+3. Animation systems produce scene visuals; they do not compete to own final rendering.
+4. Validate structured inputs at every boundary. Never pass arbitrary agent-generated instructions directly to the renderer.
+5. Keep orchestration and publishing outside the engine.
+6. Prefer bounded retries, observable failures, and scene-level recovery over regenerating entire jobs.
+7. Add infrastructure only when a demonstrated requirement justifies it.
+
+See [Architecture Overview](docs/architecture/overview.md) and [Development Workflow](docs/development/workflow.md).
