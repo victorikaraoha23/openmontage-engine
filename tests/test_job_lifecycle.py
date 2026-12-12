@@ -7,7 +7,18 @@ from openmontage.store import JobStore
 from openmontage.worker import LocalWorker
 
 
-def test_job_moves_from_queued_to_succeeded(tmp_path):
+class FakeRenderer:
+    def render(self, props, output_path, is_cancelled):
+        assert props["profile"] == "portrait"
+        assert props["scenes"][0]["type"] == "title"
+        if is_cancelled():
+            from openmontage.renderer import RenderCancelled
+
+            raise RenderCancelled("Render cancelled.")
+        output_path.write_bytes(b"fake-mp4")
+
+
+def test_job_moves_from_queued_to_succeeded_with_mp4_artifact(tmp_path):
     database_path = tmp_path / "engine.sqlite3"
     artifacts_dir = tmp_path / "artifacts"
     app = create_app(database_path)
@@ -17,7 +28,7 @@ def test_job_moves_from_queued_to_succeeded(tmp_path):
         "/v1/jobs",
         json={
             "title": "Test production",
-            "script": "A short test script.",
+            "script": "A short test script. The second sentence.",
             "profile": "portrait",
         },
     )
@@ -25,20 +36,15 @@ def test_job_moves_from_queued_to_succeeded(tmp_path):
     created = response.json()
     assert created["status"] == "queued"
 
-    worker = LocalWorker(JobStore(database_path), artifacts_dir)
+    worker = LocalWorker(JobStore(database_path), artifacts_dir, FakeRenderer())
     assert worker.process_once() is True
 
     completed_response = client.get(f"/v1/jobs/{created['id']}")
     assert completed_response.status_code == 200
     completed = completed_response.json()
     assert completed["status"] == "succeeded"
-    assert completed["artifact_path"] is not None
-
-    manifest_path = tmp_path / completed["artifact_path"]
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert manifest["job_id"] == created["id"]
-    assert manifest["status"] == "prepared"
-    assert manifest["rendering"] == "not_started"
+    assert completed["artifact_path"] == f"artifacts/{created['id']}/video.mp4"
+    assert (tmp_path / completed["artifact_path"]).read_bytes() == b"fake-mp4"
 
 
 def test_queued_job_can_be_cancelled(tmp_path):
@@ -56,7 +62,9 @@ def test_queued_job_can_be_cancelled(tmp_path):
     assert cancelled.status_code == 200
     assert cancelled.json()["status"] == "cancelled"
 
-    worker = LocalWorker(JobStore(database_path), tmp_path / "artifacts")
+    worker = LocalWorker(
+        JobStore(database_path), tmp_path / "artifacts", FakeRenderer()
+    )
     assert worker.process_once() is False
 
 
@@ -77,3 +85,46 @@ def test_unknown_job_returns_404(tmp_path):
 
     response = client.get("/v1/jobs/not-a-real-job")
     assert response.status_code == 404
+
+
+def test_worker_marks_renderer_failure_as_failed(tmp_path):
+    class BrokenRenderer:
+        def render(self, props, output_path, is_cancelled):
+            raise RuntimeError("renderer failed")
+
+    database_path = tmp_path / "engine.sqlite3"
+    client = TestClient(create_app(database_path))
+    created = client.post(
+        "/v1/jobs",
+        json={"title": "Broken", "script": "A sentence."},
+    ).json()
+
+    worker = LocalWorker(
+        JobStore(database_path), tmp_path / "artifacts", BrokenRenderer()
+    )
+    assert worker.process_once() is True
+
+    result = client.get(f"/v1/jobs/{created['id']}").json()
+    assert result["status"] == "failed"
+    assert "renderer failed" in result["error"]
+
+
+def test_worker_records_cancellation_during_render(tmp_path):
+    class CancelRenderer:
+        def render(self, props, output_path, is_cancelled):
+            from openmontage.renderer import RenderCancelled
+
+            raise RenderCancelled("Render cancelled.")
+
+    database_path = tmp_path / "engine.sqlite3"
+    client = TestClient(create_app(database_path))
+    created = client.post(
+        "/v1/jobs",
+        json={"title": "Cancel during render", "script": "A sentence."},
+    ).json()
+
+    worker = LocalWorker(
+        JobStore(database_path), tmp_path / "artifacts", CancelRenderer()
+    )
+    assert worker.process_once() is True
+    assert client.get(f"/v1/jobs/{created['id']}").json()["status"] == "cancelled"
