@@ -18,7 +18,7 @@ npm run typecheck
 ## Render a sample
 
 ```bash
-npm run render:sample -- --props='{"title":"A sample video","script":"First scene. Second scene. Third scene.","profile":"portrait"}'
+npm run render:sample -- --props='{"title":"A sample video","script":"First scene. Second scene. Third scene."}'
 ```
 
 The sample composition is 18 seconds at 30 fps. It currently demonstrates the renderer foundation, not the final production visual system.
