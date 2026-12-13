@@ -33,7 +33,9 @@ class AudioTrackRequest(BaseModel):
             raise ValueError("Audio asset paths must use forward slashes.")
         path = PurePosixPath(value)
         if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
-            raise ValueError(\n                "Audio asset must be a safe relative path under the audio assets directory."\n            )
+            raise ValueError(
+                "Audio asset must be a safe relative path under the audio assets directory."
+            )
         if path.suffix.lower() not in AUDIO_EXTENSIONS:
             raise ValueError(f"Unsupported audio extension: {path.suffix or '(none)'}.")
         return path.as_posix()
