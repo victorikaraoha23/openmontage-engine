@@ -20,6 +20,9 @@ class RenderCancelled(RenderError):
     """Raised when a running render is cancelled by the caller."""
 
 
+DEFAULT_AUDIO_TRACK = {"src": "music/openmontage-default-loop.mp3", "volume": 0.4}
+
+
 def build_video_props(title: str, script: str, profile: str) -> dict[str, Any]:
     """Convert the stable API request into the renderer's typed scene contract."""
     import re
@@ -55,7 +58,11 @@ def build_video_props(title: str, script: str, profile: str) -> dict[str, Any]:
         }
         for index, sentence in enumerate(sentences, start=1)
     )
-    return {"profile": profile, "scenes": scenes}
+    return {
+        "profile": profile,
+        "audio": dict(DEFAULT_AUDIO_TRACK),
+        "scenes": scenes,
+    }
 
 
 class RemotionRenderer:

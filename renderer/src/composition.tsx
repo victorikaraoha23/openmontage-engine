@@ -1,10 +1,38 @@
 import React from "react";
-import { AbsoluteFill, interpolate, Sequence, useCurrentFrame } from "remotion";
+import {
+  AbsoluteFill,
+  Audio,
+  interpolate,
+  Loop,
+  Sequence,
+  staticFile,
+  useCurrentFrame,
+} from "remotion";
 import { getTotalDurationInFrames, type SceneSpec, type VideoProps } from "./contracts";
 import { getProfile } from "./profiles";
 import { SceneRenderer } from "./scenes";
 
 export type { VideoProps } from "./contracts";
+
+const BackgroundAudio: React.FC<{
+  src: string;
+  volume: number;
+  totalDurationInFrames: number;
+}> = ({ src, volume, totalDurationInFrames }) => {
+  const frame = useCurrentFrame();
+  const fadeOut = interpolate(
+    frame,
+    [Math.max(0, totalDurationInFrames - 45), Math.max(1, totalDurationInFrames - 1)],
+    [1, 0],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+  );
+
+  return (
+    <Loop durationInFrames={totalDurationInFrames}>
+      <Audio src={staticFile(src)} volume={volume * fadeOut} />
+    </Loop>
+  );
+};
 
 const SceneSequence: React.FC<{ scenes: SceneSpec[]; portrait: boolean }> = ({
   scenes,
@@ -33,7 +61,7 @@ const SceneSequence: React.FC<{ scenes: SceneSpec[]; portrait: boolean }> = ({
   );
 };
 
-export const OpenMontageComposition: React.FC<VideoProps> = ({ scenes, profile }) => {
+export const OpenMontageComposition: React.FC<VideoProps> = ({ scenes, profile, audio }) => {
   const frame = useCurrentFrame();
   const { width } = getProfile(profile);
   const portrait = profile === "portrait";
@@ -69,6 +97,13 @@ export const OpenMontageComposition: React.FC<VideoProps> = ({ scenes, profile }
         OPENMONTAGE
       </div>
 
+      {audio ? (
+        <BackgroundAudio
+          src={audio.src}
+          volume={audio.volume ?? 0.4}
+          totalDurationInFrames={totalDuration}
+        />
+      ) : null}
       <SceneSequence scenes={scenes} portrait={portrait} />
 
       <div

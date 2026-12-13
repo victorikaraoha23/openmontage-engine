@@ -17,9 +17,15 @@ export type TextSceneSpec = {
 
 export type SceneSpec = TitleSceneSpec | TextSceneSpec;
 
+export type AudioTrackSpec = {
+  src: string;
+  volume?: number;
+};
+
 export type VideoProps = {
   scenes: SceneSpec[];
   profile: RenderProfile;
+  audio?: AudioTrackSpec | null;
 };
 
 export const getTotalDurationInFrames = (scenes: SceneSpec[]): number => {

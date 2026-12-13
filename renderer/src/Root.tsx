@@ -6,6 +6,7 @@ import { getProfile } from "./profiles";
 
 const defaultProps: VideoProps = {
   profile: "portrait",
+  audio: { src: "music/openmontage-default-loop.mp3", volume: 0.4 },
   scenes: [
     {
       id: "opening",

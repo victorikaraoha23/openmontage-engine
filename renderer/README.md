@@ -40,6 +40,19 @@ Available compositions:
 
 This makes the same frame reproducible regardless of render speed, worker load, or frame sampling order.
 
+## Audio
+
+Compositions accept an optional `audio` track in the typed props:
+
+```json
+{ "audio": { "src": "music/openmontage-default-loop.mp3", "volume": 0.4 } }
+```
+
+- `src` is resolved with Remotion's `staticFile()` relative to `renderer/public/`.
+- The track is looped for the full composition duration and faded out over the final 1.5 seconds.
+- Omitting `audio` (or passing `null`) renders a silent video.
+- The Python worker attaches the default background track to every job.
+
 ## Python worker integration
 
 From the repository root, install the Python package and start the API and worker in separate terminals:

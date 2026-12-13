@@ -13,6 +13,7 @@ def test_build_video_props_splits_script_into_typed_scenes():
     )
 
     assert props["profile"] == "portrait"
+    assert props["audio"] == {"src": "music/openmontage-default-loop.mp3", "volume": 0.4}
     assert [scene["type"] for scene in props["scenes"]] == [
         "title",
         "text",
