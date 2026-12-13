@@ -24,7 +24,8 @@ def test_rule_based_planner_creates_complete_timed_storyboard() -> None:
     assert len(plan.scenes) == 2
     assert sum(scene.duration_in_frames for scene in plan.scenes) == 300
     assert " ".join(scene.narration for scene in plan.scenes) == script
-    assert plan.scenes[0].visual_system == "line-art"
+    assert plan.scenes[0].visual_system == "character"
+    assert plan.scenes[0].character_action == "walk"
     assert plan.scenes[1].visual_system == "lottie"
     assert plan.scenes[1].lottie_icon == "zap"
 
@@ -50,7 +51,7 @@ def test_rule_based_planner_selects_visual_systems_deterministically() -> None:
     )
 
     assert [scene.visual_system for scene in plan.scenes] == [
-        "line-art",
+        "character",
         "character",
         "character",
         "character",
@@ -285,25 +286,23 @@ def test_lottie_scene_requires_known_icon() -> None:
         )
 
 
-def test_rule_based_planner_selects_peep_characters_from_keywords() -> None:
+def test_rule_based_planner_keeps_one_character_style() -> None:
     script = (
-        "The story opens at night. "
-        "She sits at her desk replaying the day. "
-        "Then he stands by the window and breathes."
+        "She replays the whole day in her head. "
+        "Every morning he walks the same road. "
+        "He waves at someone across the street. "
+        "Then he runs the rest of the way home."
     )
     plan = ProductionPlanner().create_plan(
-        title="Peep test",
+        title="One style",
         script=script,
-        target_duration_seconds=20,
+        target_duration_seconds=25,
     )
 
-    assert plan.scenes[1].visual_system == "peep"
-    assert plan.scenes[1].peep_pose == "bust"
-    assert plan.scenes[1].peep_character in {
-        "peep-3", "peep-23", "peep-41", "peep-58", "peep-70",
-    }
-    assert plan.scenes[2].visual_system == "peep"
-    assert plan.scenes[2].peep_pose == "standing"
+    character_scenes = [s for s in plan.scenes if s.visual_system == "character"]
+    assert len(character_scenes) >= 3
+    assert all(s.character_action is not None for s in character_scenes)
+    assert all(s.peep_character is None for s in plan.scenes)
 
 
 def test_peep_scene_requires_registered_character_and_pose() -> None:

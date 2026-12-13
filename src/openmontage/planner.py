@@ -148,16 +148,19 @@ def _normalize_script(script: str) -> str:
 
 
 _MOTION_WORDS = frozenset({
-    "walk", "walking", "walked", "run", "running", "ran", "journey", "move",
+    "walk", "walks", "walking", "walked", "run", "runs", "running", "ran",
+    "journey", "move",
     "moving", "moved", "path", "step", "steps", "leave", "leaving", "go",
     "going", "went", "follow", "following",
 })
 _RUN_WORDS = frozenset({
-    "run", "running", "ran", "chase", "chasing", "escape", "flee", "rush",
+    "run", "runs", "running", "ran", "chase", "chases", "chasing", "escape",
+    "flee", "flees", "rush",
     "hurried", "hurry",
 })
 _WAVE_WORDS = frozenset({
-    "hello", "welcome", "greet", "greeting", "wave", "goodbye", "together",
+    "hello", "welcome", "greet", "greets", "greeting", "wave", "waves",
+    "waving", "waved", "goodbye", "together",
     "friend", "friends", "share", "sharing", "celebrate", "joy", "happy",
 })
 _POINT_WORDS = frozenset({
@@ -414,18 +417,18 @@ def _select_visual(
 ]:
     """Deterministically choose a visual system and environment for one sentence.
 
-    The opening scene always uses the ink line-art walker as the channel
-    signature. Later scenes are chosen by keyword families; the mapping is a
-    pure function of the sentence text so the same script always produces the
-    same storyboard. Character actions take precedence, then Lottie
-    motion-graphic icons, then kinetic typography.
+    One character style rules the storyboard: the opening scene and every
+    human moment use the same rigged Ink character. Motion-graphic icons and
+    kinetic typography are accents, never replacement characters. The mapping
+    is a pure function of the sentence text so the same script always
+    produces the same storyboard.
     """
     words = set(re.findall(r"[a-z']+", sentence.lower()))
     setting, time_of_day = _select_environment(sentence, setting_hint)
 
     if index == 0:
-        description = "Ink figure walks in to open the story."
-        return "line-art", None, None, description, setting, time_of_day, None, None, None
+        description = "The Ink character walks in to open the story."
+        return "character", "walk", "neutral", description, setting, time_of_day, None, None, None
 
     if words & _TALK_WORDS:
         description = "Ink character talks to the audience."
@@ -448,14 +451,6 @@ def _select_visual(
     if words & _THINK_WORDS:
         description = "Ink figure pauses in thought."
         return "character", "think", "neutral", description, setting, time_of_day, None, None, None
-
-    if words & _PEEP_BODY_WORDS or words & _PEEP_FACE_WORDS:
-        peep_character, peep_pose = _select_peep(sentence)
-        description = f"Hand-drawn character ({peep_character}) acts out the moment."
-        return (
-            "peep", None, None, description, setting, time_of_day,
-            None, peep_character, peep_pose,
-        )
 
     for icon_words, icon in _LOTTIE_KEYWORDS:
         if words & icon_words:

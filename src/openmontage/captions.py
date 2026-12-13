@@ -146,4 +146,15 @@ def build_caption_cues(
         group.append(timing)
         previous = timing
     flush()
-    return cues
+
+    normalized: list[dict[str, object]] = []
+    for cue in cues:
+        end = cue["start_frame"] + cue["duration_in_frames"]
+        if normalized:
+            previous_cue = normalized[-1]
+            previous_end = previous_cue["start_frame"] + previous_cue["duration_in_frames"]
+            if cue["start_frame"] < previous_end:
+                cue["start_frame"] = previous_end
+                cue["duration_in_frames"] = max(1, end - previous_end)
+        normalized.append(cue)
+    return normalized
