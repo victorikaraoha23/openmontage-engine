@@ -159,14 +159,15 @@ class LocalWorker:
             props = build_video_props_from_plan(plan, audio_tracks)
             raise_if_cancelled()
 
-            if props["audioTracks"]:
+            renderer_dir = getattr(self.renderer, "renderer_dir", None)
+            if props["audioTracks"] and renderer_dir is not None:
                 audio_tracks, staged_audio_dir = stage_audio_assets(
                     props["audioTracks"],
                     self.artifacts_dir.parent / "audio",
-                    self.renderer.renderer_dir / "public",
+                    renderer_dir / "public",
                     job_id,
                 )
-            else:
+            elif not props["audioTracks"]:
                 audio_tracks = []
             props["audioTracks"] = audio_tracks
 
