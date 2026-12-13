@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from openmontage.api import create_app
@@ -6,10 +8,18 @@ from openmontage.worker import LocalWorker
 
 
 class FakeRenderer:
+    def __init__(self, renderer_dir: Path):
+        self.renderer_dir = renderer_dir
+
     def render(self, props, output_path, is_cancelled):
         assert props["profile"] == "portrait"
         assert props["title"] == "Test production"
         assert props["scenes"][0]["type"] == "text"
+        music_tracks = [track for track in props["audioTracks"] if track["kind"] == "music"]
+        assert len(music_tracks) == 1
+        assert music_tracks[0]["loop"] is True
+        assert music_tracks[0]["volume"] == 0.16
+        assert (self.renderer_dir / "public" / music_tracks[0]["src"]).is_file()
         if is_cancelled():
             from openmontage.renderer import RenderCancelled
 
@@ -35,7 +45,7 @@ def test_job_moves_from_queued_to_succeeded_with_mp4_artifact(tmp_path):
     created = response.json()
     assert created["status"] == "queued"
 
-    worker = LocalWorker(JobStore(database_path), artifacts_dir, FakeRenderer())
+    worker = LocalWorker(JobStore(database_path), artifacts_dir, FakeRenderer(tmp_path / "renderer"))
     assert worker.process_once() is True
 
     completed_response = client.get(f"/v1/jobs/{created['id']}")
@@ -67,7 +77,7 @@ def test_queued_job_can_be_cancelled(tmp_path):
     assert cancelled.json()["status"] == "cancelled"
 
     worker = LocalWorker(
-        JobStore(database_path), tmp_path / "artifacts", FakeRenderer()
+        JobStore(database_path), tmp_path / "artifacts", FakeRenderer(tmp_path / "renderer")
     )
     assert worker.process_once() is False
 
