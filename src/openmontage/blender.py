@@ -115,11 +115,14 @@ class BlenderRenderer:
             for frame in range(frame_start, frame_end + 1)
         ]
         missing = [
-            path.name for path in frames if not path.is_file() or path.stat().st_size == 0
+            path.name
+            for path in frames
+            if not path.is_file() or path.stat().st_size == 0
         ]
         if missing:
+            names = ", ".join(missing[:8])
             raise BlenderRenderError(
-                f"Blender did not produce expected frames: {', '.join(missing[:8])}"
+                f"Blender did not produce expected frames: {names}"
             )
         return frames
 
