@@ -45,7 +45,9 @@ def test_job_moves_from_queued_to_succeeded_with_mp4_artifact(tmp_path):
     created = response.json()
     assert created["status"] == "queued"
 
-    worker = LocalWorker(JobStore(database_path), artifacts_dir, FakeRenderer(tmp_path / "renderer"))
+    worker = LocalWorker(
+        JobStore(database_path), artifacts_dir, FakeRenderer(tmp_path / "renderer")
+    )
     assert worker.process_once() is True
 
     completed_response = client.get(f"/v1/jobs/{created['id']}")
