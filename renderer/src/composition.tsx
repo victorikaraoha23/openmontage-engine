@@ -85,6 +85,7 @@ const AudioTrackLayer: React.FC<{ track: AudioTrackSpec }> = ({ track }) => (
 );
 
 export const OpenMontageComposition: React.FC<VideoProps> = ({
+  title,
   scenes,
   profile,
   audioTracks = [],
@@ -124,6 +125,23 @@ export const OpenMontageComposition: React.FC<VideoProps> = ({
         OPENMONTAGE
       </div>
 
+      {title ? (
+        <div
+          style={{
+            position: "absolute",
+            top: portrait ? 142 : 112,
+            left: portrait ? 96 : 110,
+            right: portrait ? 96 : 110,
+            zIndex: 5,
+            fontSize: portrait ? 34 : 30,
+            lineHeight: 1.15,
+            fontWeight: 700,
+            color: "#ffffff",
+          }}
+        >
+          {title}
+        </div>
+      ) : null}
       <SceneSequence scenes={scenes} portrait={portrait} />
       {audioTracks.map((track, index) => (
         <AudioTrackLayer key={`${track.kind}-${index}`} track={track} />

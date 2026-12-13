@@ -70,6 +70,7 @@ export type SceneSpec =
   | BlenderSequenceSceneSpec;
 
 export type VideoProps = {
+  title?: string;
   scenes: SceneSpec[];
   profile: RenderProfile;
   audioTracks?: AudioTrackSpec[];
