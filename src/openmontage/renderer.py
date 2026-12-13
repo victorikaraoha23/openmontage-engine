@@ -32,7 +32,7 @@ def build_video_props(
 
     sentences = [
         part.strip()
-        for part in re.split(r"(?<=[.!?])\\s+", script.strip())
+        for part in re.split(r"(?<=[.!?])\s+", script.strip())
         if part.strip()
     ]
     if not sentences:
@@ -213,7 +213,7 @@ class RemotionRenderer:
 
             if process.returncode != 0:
                 raise RenderError(
-                    f"Remotion exited with code {process.returncode}.\\n"
+                    f"Remotion exited with code {process.returncode}.\n"
                     f"{self._read_log(log_path)}"
                 )
             if not output_path.is_file() or output_path.stat().st_size == 0:
