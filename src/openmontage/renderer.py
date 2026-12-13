@@ -84,8 +84,7 @@ class RemotionRenderer:
             / "node_modules"
             / "@remotion"
             / "cli"
-            / "dist"
-            / "index.js"
+            / "remotion-cli.js"
         )
         if not cli_path.is_file():
             raise RenderError(
