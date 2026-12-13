@@ -108,7 +108,7 @@ def test_provider_cannot_omit_or_reorder_script_content() -> None:
                 ],
             }
 
-    with pytest.raises(ValueError, match="complete source script"):
+    with pytest.raises(ValueError, match="full script"):
         ProductionPlanner(InvalidProvider()).create_plan(
             title="Coverage",
             script="First sentence. Only the second sentence.",
