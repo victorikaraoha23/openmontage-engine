@@ -46,36 +46,41 @@ const SceneSequence: React.FC<{ scenes: SceneSpec[]; portrait: boolean }> = ({
   );
 };
 
+const FadedAudioTrack: React.FC<{ track: AudioTrackSpec }> = ({ track }) => {
+  const frame = useCurrentFrame();
+  let level = track.volume;
+  if (track.fadeInFrames > 0) {
+    level *= interpolate(
+      frame,
+      [0, track.fadeInFrames],
+      [0, 1],
+      { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+    );
+  }
+  if (track.fadeOutFrames > 0) {
+    level *= interpolate(
+      frame,
+      [track.durationInFrames - track.fadeOutFrames, track.durationInFrames],
+      [1, 0],
+      { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+    );
+  }
+  return (
+    <Audio
+      src={staticFile(track.src)}
+      loop={track.loop}
+      volume={level}
+    />
+  );
+};
+
 const AudioTrackLayer: React.FC<{ track: AudioTrackSpec }> = ({ track }) => (
   <Sequence
     name={`audio-${track.kind}-${track.src}`}
     from={track.startFrame}
     durationInFrames={track.durationInFrames}
   >
-    <Audio
-      src={staticFile(track.src)}
-      loop={track.loop}
-      volume={(frame) => {
-        let level = track.volume;
-        if (track.fadeInFrames > 0) {
-          level *= interpolate(
-            frame,
-            [0, track.fadeInFrames],
-            [0, 1],
-            { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
-          );
-        }
-        if (track.fadeOutFrames > 0) {
-          level *= interpolate(
-            frame,
-            [track.durationInFrames - track.fadeOutFrames, track.durationInFrames],
-            [1, 0],
-            { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
-          );
-        }
-        return level;
-      }}
-    />
+    <FadedAudioTrack track={track} />
   </Sequence>
 );
 
