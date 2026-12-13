@@ -9,7 +9,7 @@ const defaultProps: VideoProps = {
   scenes: [
     { id: "opening", type: "title", durationInFrames: 90, title: "OpenMontage", subtitle: "A deterministic video production engine." },
     { id: "first-point", type: "text", durationInFrames: 150, text: "Build videos from structured, reusable scenes." },
-    { id: "line-art-demo", type: "line-art", durationInFrames: 300, title: "A character in motion", gait: "walk", accent: "#b34d3c" },
+    { id: "character-demo", type: "character", durationInFrames: 300, character: "line-figure", action: "wave", expression: "happy", title: "Meet the character system" },
   ],
 };
 
