@@ -1,6 +1,7 @@
 """Single-process local worker that turns jobs into rendered MP4 artifacts."""
 
 import logging
+import shutil
 import time
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from openmontage.renderer import (
     RemotionRenderer,
     RenderCancelled,
     build_video_props,
+    stage_audio_assets,
 )
 from openmontage.store import JobStore
 
@@ -32,6 +34,7 @@ class LocalWorker:
 
         job_id = job["id"]
         output_path = self.artifacts_dir / job_id / "video.mp4"
+        staged_audio_dir: Path | None = None
         try:
             if self.store.is_cancel_requested(job_id):
                 self.store.mark_cancelled(job_id)
@@ -43,7 +46,15 @@ class LocalWorker:
                 title=request["title"],
                 script=request["script"],
                 profile=request["profile"],
+                audio_tracks=request.get("audio_tracks", []),
             )
+            audio_tracks, staged_audio_dir = stage_audio_assets(
+                props["audioTracks"],
+                self.artifacts_dir.parent / "audio",
+                self.renderer.renderer_dir / "public",
+                job_id,
+            )
+            props["audioTracks"] = audio_tracks
             self.renderer.render(
                 props=props,
                 output_path=output_path,
@@ -62,6 +73,9 @@ class LocalWorker:
             logger.exception("Job %s failed during rendering", job_id)
             self.store.mark_failed(job_id, f"{type(exc).__name__}: {exc}")
             return True
+        finally:
+            if staged_audio_dir is not None:
+                shutil.rmtree(staged_audio_dir, ignore_errors=True)
 
 
 def run_worker(worker: LocalWorker, poll_interval: float = 1.0) -> None:
