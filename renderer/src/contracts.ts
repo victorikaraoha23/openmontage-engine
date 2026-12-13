@@ -1,6 +1,9 @@
 export type RenderProfile = "portrait" | "landscape" | "square";
 export type GaitKind = "walk" | "shuffle" | "run";
 export type AudioKind = "narration" | "music" | "sfx";
+export type CharacterAction = "idle" | "walk" | "run" | "wave" | "point" | "think";
+export type CharacterExpression = "neutral" | "happy" | "surprised";
+export type CharacterId = "line-figure";
 
 export type TitleSceneSpec = {
   id: string;
@@ -26,6 +29,17 @@ export type LineArtSceneSpec = {
   accent?: string;
 };
 
+export type CharacterSceneSpec = {
+  id: string;
+  type: "character";
+  durationInFrames: number;
+  character: CharacterId;
+  action: CharacterAction;
+  expression?: CharacterExpression;
+  title?: string;
+  accent?: string;
+};
+
 export type AudioTrackSpec = {
   kind: AudioKind;
   src: string;
@@ -37,7 +51,7 @@ export type AudioTrackSpec = {
   fadeOutFrames: number;
 };
 
-export type SceneSpec = TitleSceneSpec | TextSceneSpec | LineArtSceneSpec;
+export type SceneSpec = TitleSceneSpec | TextSceneSpec | LineArtSceneSpec | CharacterSceneSpec;
 
 export type VideoProps = {
   scenes: SceneSpec[];
@@ -73,6 +87,23 @@ export const getTotalDurationInFrames = (scenes: SceneSpec[]): number => {
       }
       if (scene.accent !== undefined && !scene.accent.trim()) {
         throw new Error(`Line-art scene "${scene.id}" accent must not be blank.`);
+      }
+    }
+    if (scene.type === "character") {
+      if (scene.character !== "line-figure") {
+        throw new Error(`Character scene "${scene.id}" uses an unsupported character.`);
+      }
+      if (!["idle", "walk", "run", "wave", "point", "think"].includes(scene.action)) {
+        throw new Error(`Character scene "${scene.id}" uses an unsupported action.`);
+      }
+      if (scene.expression !== undefined && !["neutral", "happy", "surprised"].includes(scene.expression)) {
+        throw new Error(`Character scene "${scene.id}" uses an unsupported expression.`);
+      }
+      if (scene.title !== undefined && !scene.title.trim()) {
+        throw new Error(`Character scene "${scene.id}" title must not be blank.`);
+      }
+      if (scene.accent !== undefined && !scene.accent.trim()) {
+        throw new Error(`Character scene "${scene.id}" accent must not be blank.`);
       }
     }
     ids.add(scene.id);
