@@ -12,6 +12,7 @@ from openmontage.renderer import (
     stage_audio_assets,
 )
 from openmontage.store import JobStore
+from openmontage.tts import TTSProvider
 
 logger = logging.getLogger(__name__)
 
@@ -22,10 +23,12 @@ class LocalWorker:
         store: JobStore,
         artifacts_dir: Path,
         renderer: RemotionRenderer,
+        tts_provider: TTSProvider | None = None,
     ) -> None:
         self.store = store
         self.artifacts_dir = artifacts_dir
         self.renderer = renderer
+        self.tts_provider = tts_provider
 
     def process_once(self) -> bool:
         job = self.store.claim_next()
@@ -42,11 +45,44 @@ class LocalWorker:
 
             output_path.parent.mkdir(parents=True, exist_ok=True)
             request = job["request"]
+            audio_tracks = list(request.get("audio_tracks", []))
+            narration = request.get("narration")
+            narration_frames: int | None = None
+            if narration is not None:
+                if self.tts_provider is None:
+                    raise RuntimeError("Narration was requested but no TTS provider is configured.")
+                from math import ceil
+
+                audio_root = self.artifacts_dir.parent / "audio"
+                narration_asset = f"generated/{job_id}.wav"
+                narration_path = audio_root / narration_asset
+                result = self.tts_provider.synthesize(
+                    request["script"],
+                    narration_path,
+                    lang_code=narration["lang_code"],
+                    voice=narration["voice"],
+                    speed=narration["speed"],
+                )
+                narration_frames = ceil(result.duration_seconds * 30)
+                audio_tracks.append(
+                    {
+                        "kind": "narration",
+                        "asset": narration_asset,
+                        "start_frame": 0,
+                        "duration_in_frames": narration_frames,
+                        "volume": narration["volume"],
+                        "loop": False,
+                        "fade_in_frames": narration["fade_in_frames"],
+                        "fade_out_frames": narration["fade_out_frames"],
+                    }
+                )
+
             props = build_video_props(
                 title=request["title"],
                 script=request["script"],
                 profile=request["profile"],
-                audio_tracks=request.get("audio_tracks", []),
+                audio_tracks=audio_tracks,
+                narration_duration_frames=narration_frames,
             )
             if props["audioTracks"]:
                 audio_tracks, staged_audio_dir = stage_audio_assets(
