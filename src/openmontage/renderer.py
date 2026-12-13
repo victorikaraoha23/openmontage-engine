@@ -246,7 +246,7 @@ class RemotionRenderer:
             video_path=output_path,
             profile=props["profile"],
             expected_duration_frames=expected_frames,
-            narration_expected=bool(props.get("audioTracks")),
+            audio_expected=bool(props.get("audioTracks")),
         )
 
     def _stop_process(self, process: subprocess.Popen[bytes]) -> None:
