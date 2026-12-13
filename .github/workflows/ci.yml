@@ -44,6 +44,6 @@ jobs:
         with:
           node-version: 20
       - name: Install renderer
-        run: npm ci
+        run: npm install --no-audit --no-fund
       - name: Typecheck renderer
         run: npm run typecheck
