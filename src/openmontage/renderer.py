@@ -265,3 +265,71 @@ class RemotionRenderer:
             return log_path.read_text(encoding="utf-8", errors="replace")[-4000:]
         except OSError:
             return "No renderer log was available."
+
+def build_video_props_from_plan(
+    plan: Any,
+    audio_tracks: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Translate a validated production plan into the Remotion scene contract.
+
+    Blender sequences are deliberately rejected until the worker has a validated
+    asset-staging contract for their frame sequences.
+    """
+    scenes: list[dict[str, Any]] = []
+    for scene in plan.scenes:
+        common = {
+            "id": scene.id,
+            "durationInFrames": scene.duration_in_frames,
+        }
+        if scene.visual_system == "text":
+            scenes.append({**common, "type": "text", "text": scene.narration})
+        elif scene.visual_system == "line-art":
+            scenes.append({
+                **common,
+                "type": "line-art",
+                "title": scene.visual_description,
+                "gait": "walk",
+            })
+        elif scene.visual_system == "character":
+            scenes.append({
+                **common,
+                "type": "character",
+                "character": "line-figure",
+                "action": scene.character_action,
+                "expression": scene.character_expression or "neutral",
+                "title": scene.visual_description,
+            })
+        else:
+            raise RenderError(
+                "Blender sequence scenes are not yet executable: frame assets "
+                "must be staged and validated before this animation system is enabled."
+            )
+
+    total_duration = sum(scene["durationInFrames"] for scene in scenes)
+    normalized_tracks: list[dict[str, Any]] = []
+    for track in audio_tracks or []:
+        start = int(track.get("start_frame", 0))
+        duration = int(track["duration_in_frames"])
+        if start + duration > total_duration:
+            raise ValueError(
+                f"Audio track '{track['asset']}' ends after the video timeline "
+                f"({start + duration} > {total_duration} frames)."
+            )
+        normalized_tracks.append({
+            "kind": track["kind"],
+            "asset": track["asset"],
+            "startFrame": start,
+            "durationInFrames": duration,
+            "volume": float(track.get("volume", 1.0)),
+            "loop": bool(track.get("loop", False)),
+            "fadeInFrames": int(track.get("fade_in_frames", 0)),
+            "fadeOutFrames": int(track.get("fade_out_frames", 0)),
+        })
+
+    return {
+        "title": plan.title,
+        "profile": plan.profile,
+        "scenes": scenes,
+        "audioTracks": normalized_tracks,
+    }
+
