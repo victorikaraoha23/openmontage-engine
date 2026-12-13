@@ -8,7 +8,7 @@ from openmontage.worker import LocalWorker
 
 
 class FakeRenderer:
-    def __init__(self, renderer_dir: Path):
+    def __init__(self, renderer_dir: Path | None = None):
         self.renderer_dir = renderer_dir
 
     def render(self, props, output_path, is_cancelled):
@@ -19,7 +19,8 @@ class FakeRenderer:
         assert len(music_tracks) == 1
         assert music_tracks[0]["loop"] is True
         assert music_tracks[0]["volume"] == 0.16
-        assert (self.renderer_dir / "public" / music_tracks[0]["src"]).is_file()
+        if self.renderer_dir is not None:
+            assert (self.renderer_dir / "public" / music_tracks[0]["src"]).is_file()
         if is_cancelled():
             from openmontage.renderer import RenderCancelled
 
