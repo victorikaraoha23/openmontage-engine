@@ -4,6 +4,13 @@ export type AudioKind = "narration" | "music" | "sfx";
 export type CharacterAction = "idle" | "walk" | "run" | "wave" | "point" | "think";
 export type CharacterExpression = "neutral" | "happy" | "surprised";
 export type CharacterId = "line-figure";
+export type EnvironmentSetting = "room" | "city" | "nature" | "sky" | "space";
+export type EnvironmentTime = "day" | "dusk" | "night";
+
+export type EnvironmentSpec = {
+  setting: EnvironmentSetting;
+  time: EnvironmentTime;
+};
 
 export type TitleSceneSpec = {
   id: string;
@@ -18,6 +25,7 @@ export type TextSceneSpec = {
   type: "text";
   durationInFrames: number;
   text: string;
+  environment?: EnvironmentSpec;
 };
 
 export type LineArtSceneSpec = {
@@ -27,6 +35,7 @@ export type LineArtSceneSpec = {
   title?: string;
   gait?: GaitKind;
   accent?: string;
+  environment?: EnvironmentSpec;
 };
 
 export type CharacterSceneSpec = {
@@ -38,6 +47,7 @@ export type CharacterSceneSpec = {
   expression?: CharacterExpression;
   title?: string;
   accent?: string;
+  environment?: EnvironmentSpec;
 };
 
 export type AudioTrackSpec = {

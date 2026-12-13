@@ -2,6 +2,8 @@ import React from "react";
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 import { gait, type GaitKind } from "./gait";
 import { limbPaths } from "./geometry";
+import { environmentPalette, SETTING_LABEL } from "../environments/palettes";
+import type { EnvironmentSpec } from "../environments/palettes";
 import type { Vec } from "./types";
 
 export type LineArtWalkerProps = {
@@ -9,6 +11,7 @@ export type LineArtWalkerProps = {
   title?: string;
   gaitKind?: GaitKind;
   accent?: string;
+  environment?: EnvironmentSpec;
 };
 
 const SCALE = 0.9;
@@ -18,13 +21,13 @@ const GROUND = 188;
 const INK = "#25231f";
 const PAPER = "#fdfcf8";
 
-const Limb: React.FC<{ joints: readonly Vec[]; width: number }> = ({ joints, width }) => {
+const Limb: React.FC<{ joints: readonly Vec[]; width: number; ink: string; paper: string }> = ({ joints, width, ink, paper }) => {
   const paths = limbPaths(joints, width);
   return (
     <g>
-      <path d={paths.fill} fill={PAPER} stroke="none" />
-      <path d={paths.near} fill="none" stroke={INK} strokeWidth={1.35} strokeLinecap="round" strokeLinejoin="round" />
-      <path d={paths.far} fill="none" stroke={INK} strokeWidth={1.35} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={paths.fill} fill={paper} stroke="none" />
+      <path d={paths.near} fill="none" stroke={ink} strokeWidth={1.35} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={paths.far} fill="none" stroke={ink} strokeWidth={1.35} strokeLinecap="round" strokeLinejoin="round" />
     </g>
   );
 };
@@ -34,7 +37,11 @@ export const LineArtWalker: React.FC<LineArtWalkerProps> = ({
   title,
   gaitKind = "walk",
   accent = "#b34d3c",
+  environment,
 }) => {
+  const palette = environment ? environmentPalette(environment.time) : null;
+  const ink = palette ? palette.ink : INK;
+  const paper = palette ? palette.paper : PAPER;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const elapsed = frame / fps;
@@ -68,32 +75,32 @@ export const LineArtWalker: React.FC<LineArtWalkerProps> = ({
   };
 
   return (
-    <AbsoluteFill style={{ backgroundColor: PAPER, color: INK, justifyContent: "center" }}>
+    <AbsoluteFill style={{ backgroundColor: palette ? "transparent" : paper, color: ink, justifyContent: "center" }}>
       {title ? (
-        <div style={{ position: "absolute", top: "12%", left: "9%", right: "9%", zIndex: 2, fontSize: 62, lineHeight: 1.08, fontWeight: 700, color: INK }}>
+        <div style={{ position: "absolute", top: "12%", left: "9%", right: "9%", zIndex: 2, fontSize: 62, lineHeight: 1.08, fontWeight: 700, color: ink }}>
           {title}
         </div>
       ) : null}
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} style={{ width: "100%", height: "58%", overflow: "visible" }} role="img" aria-label="Animated hand-drawn walking character">
-        <path d={`M0 ${GROUND} H${WIDTH} M0 ${GROUND + 8} H${WIDTH}`} fill="none" stroke={INK} strokeWidth="0.9" />
-        <path d={Array.from({ length: 16 }, (_, i) => `M${i * 32 + 10} ${GROUND} v8`).join(" ")} fill="none" stroke={INK} strokeWidth="0.55" />
+        <path d={`M0 ${GROUND} H${WIDTH} M0 ${GROUND + 8} H${WIDTH}`} fill="none" stroke={ink} strokeWidth="0.9" />
+        <path d={Array.from({ length: 16 }, (_, i) => `M${i * 32 + 10} ${GROUND} v8`).join(" ")} fill="none" stroke={ink} strokeWidth="0.55" />
         <g transform={`translate(${x} ${GROUND}) scale(${SCALE}) translate(-40 -120)`}>
-          <Limb joints={[pose.hip, rear.knee, rear.ankle]} width={4.2} />
-          <path d={shoePath(rear.ankle, rear.pitch)} fill={INK} />
-          <Limb joints={[farShoulder, farElbow, farHand]} width={3.6} />
-          <path d={coatPath} fill={PAPER} stroke={INK} strokeWidth="1.35" strokeLinejoin="round" />
-          <path d={`M${shoulder[0] + 2.6} ${shoulder[1] + 4} L${shoulder[0] + 3.8} ${66 + bob}`} fill="none" stroke={INK} strokeWidth="0.8" />
-          <ellipse cx={head[0]} cy={head[1]} rx="3.6" ry="4.6" fill={PAPER} stroke={INK} strokeWidth="1.35" />
-          <path d={hatPath} fill={INK} />
-          <path d={`M${head[0] - 4.6} ${head[1] + 4.6} Q${head[0]} ${head[1] + 8.4} ${head[0] + 4} ${head[1] + 4.8} L${head[0] + 4.4} ${head[1] + 7.6} Q${head[0]} ${head[1] + 11} ${head[0] - 4.8} ${head[1] + 7.4} Z`} fill={accent} stroke={INK} strokeWidth="0.8" />
-          <path d={`M${head[0] - 3.6} ${head[1] + 6} Q${head[0] - 7} ${head[1] + 10} ${head[0] - 4} ${head[1] + 17} L${head[0] - 1} ${head[1] + 17.6} Q${head[0] - 3} ${head[1] + 11} ${head[0] - 0.8} ${head[1] + 7.4} Z`} fill={accent} stroke={INK} strokeWidth="0.8" />
-          <Limb joints={[nearShoulder, nearElbow, nearHand]} width={3.6} />
-          <path d={shoePath(front.ankle, front.pitch)} fill={INK} />
-          <Limb joints={[pose.hip, front.knee, front.ankle]} width={4.2} />
+          <Limb joints={[pose.hip, rear.knee, rear.ankle]} width={4.2} ink={ink} paper={paper} />
+          <path d={shoePath(rear.ankle, rear.pitch)} fill={ink} />
+          <Limb joints={[farShoulder, farElbow, farHand]} width={3.6} ink={ink} paper={paper} />
+          <path d={coatPath} fill={paper} stroke={ink} strokeWidth="1.35" strokeLinejoin="round" />
+          <path d={`M${shoulder[0] + 2.6} ${shoulder[1] + 4} L${shoulder[0] + 3.8} ${66 + bob}`} fill="none" stroke={ink} strokeWidth="0.8" />
+          <ellipse cx={head[0]} cy={head[1]} rx="3.6" ry="4.6" fill={paper} stroke={ink} strokeWidth="1.35" />
+          <path d={hatPath} fill={ink} />
+          <path d={`M${head[0] - 4.6} ${head[1] + 4.6} Q${head[0]} ${head[1] + 8.4} ${head[0] + 4} ${head[1] + 4.8} L${head[0] + 4.4} ${head[1] + 7.6} Q${head[0]} ${head[1] + 11} ${head[0] - 4.8} ${head[1] + 7.4} Z`} fill={accent} stroke={ink} strokeWidth="0.8" />
+          <path d={`M${head[0] - 3.6} ${head[1] + 6} Q${head[0] - 7} ${head[1] + 10} ${head[0] - 4} ${head[1] + 17} L${head[0] - 1} ${head[1] + 17.6} Q${head[0] - 3} ${head[1] + 11} ${head[0] - 0.8} ${head[1] + 7.4} Z`} fill={accent} stroke={ink} strokeWidth="0.8" />
+          <Limb joints={[nearShoulder, nearElbow, nearHand]} width={3.6} ink={ink} paper={paper} />
+          <path d={shoePath(front.ankle, front.pitch)} fill={ink} />
+          <Limb joints={[pose.hip, front.knee, front.ankle]} width={4.2} ink={ink} paper={paper} />
         </g>
       </svg>
-      <div style={{ position: "absolute", bottom: "13%", left: "9%", fontSize: 18, letterSpacing: 3, color: "#766f64", fontWeight: 600 }}>
-        LINE ART / {gaitKind.toUpperCase()}
+      <div style={{ position: "absolute", bottom: "13%", left: "9%", fontSize: 18, letterSpacing: 3, color: palette ? palette.inkFaint : "#766f64", fontWeight: 600 }}>
+        {palette ? `${SETTING_LABEL[environment!.setting]} / ` : ""}LINE ART / {gaitKind.toUpperCase()}
       </div>
     </AbsoluteFill>
   );

@@ -192,3 +192,37 @@ def test_provider_must_preserve_requested_duration() -> None:
             script="One sentence.",
             target_duration_seconds=10,
         )
+
+
+def test_rule_based_planner_selects_environments_from_script() -> None:
+    script = (
+        "The city sleeps under neon light. "
+        "Deep in the forest the rain falls soft. "
+        "Her mind flies above the clouds. "
+        "Past the stars, the silence of space. "
+        "Home is a quiet room again."
+    )
+    plan = ProductionPlanner().create_plan(
+        title="City Nights",
+        script=script,
+        target_duration_seconds=25,
+    )
+
+    settings = [scene.environment_setting for scene in plan.scenes]
+    times = [scene.environment_time for scene in plan.scenes]
+    assert settings == ["city", "nature", "sky", "space", "room"]
+    assert times[0] == "night"
+    assert times[3] == "night"
+    assert all(scene.environment_time is not None for scene in plan.scenes)
+
+
+def test_scene_plan_rejects_partial_environment() -> None:
+    with pytest.raises(ValidationError, match="together"):
+        ScenePlan(
+            id="scene-01",
+            narration="A sentence.",
+            duration_in_frames=60,
+            visual_system="text",
+            visual_description="Show it.",
+            environment_setting="city",
+        )

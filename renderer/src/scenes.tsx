@@ -4,8 +4,16 @@ import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame, useVideoCo
 import type { BlenderSequenceSceneSpec, SceneSpec } from "./contracts";
 import { CharacterActor } from "./characters";
 import { LineArtWalker } from "./line-art/LineArtWalker";
+import { ENVIRONMENT_GROUND_FRACTIONS, EnvironmentLayer } from "./environments/InkEnvironment";
+import { environmentPalette } from "./environments/palettes";
 
 type SceneProps = { scene: SceneSpec; portrait: boolean };
+
+const GROUND_BY_TYPE: Record<string, number> = {
+  "line-art": ENVIRONMENT_GROUND_FRACTIONS.lineArt,
+  character: ENVIRONMENT_GROUND_FRACTIONS.character,
+  text: ENVIRONMENT_GROUND_FRACTIONS.text,
+};
 
 type MotionSceneFrameProps = {
   durationInFrames: number;
@@ -13,10 +21,11 @@ type MotionSceneFrameProps = {
   body?: string;
   portrait: boolean;
   headlineFontSize: number;
+  environment?: import("./environments/palettes").EnvironmentSpec;
 };
 
 const MotionSceneFrame: React.FC<MotionSceneFrameProps> = ({
-  durationInFrames, headline, body, portrait, headlineFontSize,
+  durationInFrames, headline, body, portrait, headlineFontSize, environment,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -43,6 +52,7 @@ const MotionSceneFrame: React.FC<MotionSceneFrameProps> = ({
     if (timeline) timeline.time(Math.min(frame / fps, timeline.duration()), false);
   }, [frame, fps]);
 
+  const inkPalette = environment ? environmentPalette(environment.time) : null;
   const fadeFrames = Math.min(12, Math.floor(durationInFrames / 2));
   const opacity = fadeFrames === 0 ? 1 : interpolate(
     frame,
@@ -51,18 +61,22 @@ const MotionSceneFrame: React.FC<MotionSceneFrameProps> = ({
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
   );
 
+  const ink = inkPalette ? inkPalette.ink : "#ffffff";
+  const bodyColor = inkPalette ? inkPalette.inkSoft : "#c8c2dc";
   return (
-    <AbsoluteFill style={{ justifyContent: "center", padding: portrait ? 96 : 110, opacity, overflow: "hidden" }}>
-      <svg viewBox="0 0 800 500" aria-hidden="true" style={{ position: "absolute", width: portrait ? "82%" : "68%", height: portrait ? "48%" : "70%", right: portrait ? "-8%" : "-4%", bottom: portrait ? "12%" : "4%", overflow: "visible", pointerEvents: "none" }}>
-        <g ref={motifRef}>
-          <path ref={pathRef} d="M 60 360 C 190 80, 390 440, 520 170 S 700 120, 760 40" fill="none" stroke="#9b83ff" strokeWidth="5" strokeLinecap="round" strokeDasharray="700" strokeDashoffset="700" opacity="0.8" />
-          <circle cx="520" cy="170" r="108" fill="none" stroke="#9b83ff" strokeWidth="2" opacity="0.25" />
-          <circle cx="520" cy="170" r="72" fill="none" stroke="#9b83ff" strokeWidth="2" opacity="0.35" />
-          <g ref={nodesRef}><circle cx="60" cy="360" r="13" fill="#c4b5fd" /><circle cx="520" cy="170" r="16" fill="#c4b5fd" /><circle cx="760" cy="40" r="11" fill="#c4b5fd" /></g>
-        </g>
-      </svg>
-      <div ref={headlineRef} style={{ position: "relative", zIndex: 1, fontSize: headlineFontSize, lineHeight: 1.08, fontWeight: 800, maxWidth: "92%", opacity: 0, willChange: "transform, opacity" }}>{headline}</div>
-      {body ? <div ref={bodyRef} style={{ position: "relative", zIndex: 1, marginTop: 28, color: "#c8c2dc", fontSize: portrait ? 42 : 44, lineHeight: 1.25, maxWidth: "88%", opacity: 0, willChange: "transform, opacity" }}>{body}</div> : null}
+    <AbsoluteFill style={{ justifyContent: "center", padding: portrait ? 96 : 110, opacity, overflow: "hidden", backgroundColor: "transparent" }}>
+      {inkPalette ? null : (
+        <svg viewBox="0 0 800 500" aria-hidden="true" style={{ position: "absolute", width: portrait ? "82%" : "68%", height: portrait ? "48%" : "70%", right: portrait ? "-8%" : "-4%", bottom: portrait ? "12%" : "4%", overflow: "visible", pointerEvents: "none" }}>
+          <g ref={motifRef}>
+            <path ref={pathRef} d="M 60 360 C 190 80, 390 440, 520 170 S 700 120, 760 40" fill="none" stroke="#9b83ff" strokeWidth="5" strokeLinecap="round" strokeDasharray="700" strokeDashoffset="700" opacity="0.8" />
+            <circle cx="520" cy="170" r="108" fill="none" stroke="#9b83ff" strokeWidth="2" opacity="0.25" />
+            <circle cx="520" cy="170" r="72" fill="none" stroke="#9b83ff" strokeWidth="2" opacity="0.35" />
+            <g ref={nodesRef}><circle cx="60" cy="360" r="13" fill="#c4b5fd" /><circle cx="520" cy="170" r="16" fill="#c4b5fd" /><circle cx="760" cy="40" r="11" fill="#c4b5fd" /></g>
+          </g>
+        </svg>
+      )}
+      <div ref={headlineRef} style={{ position: "relative", zIndex: 1, fontSize: headlineFontSize, lineHeight: 1.08, fontWeight: 800, maxWidth: "92%", opacity: 0, willChange: "transform, opacity", color: ink, textShadow: inkPalette ? "none" : undefined }}>{headline}</div>
+      {body ? <div ref={bodyRef} style={{ position: "relative", zIndex: 1, marginTop: 28, color: bodyColor, fontSize: portrait ? 42 : 44, lineHeight: 1.25, maxWidth: "88%", opacity: 0, willChange: "transform, opacity" }}>{body}</div> : null}
     </AbsoluteFill>
   );
 };
@@ -89,19 +103,35 @@ const BlenderSequenceScene: React.FC<BlenderSequenceProps> = ({ scene }) => {
 };
 
 export const SceneRenderer: React.FC<SceneProps> = ({ scene, portrait }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
   if (scene.type === "blender-sequence") return <BlenderSequenceScene scene={scene} />;
-  if (scene.type === "title") return <MotionSceneFrame durationInFrames={scene.durationInFrames} headline={scene.title} body={scene.subtitle} portrait={portrait} headlineFontSize={portrait ? 92 : 104} />;
-  if (scene.type === "line-art") return <LineArtWalker durationInFrames={scene.durationInFrames} title={scene.title} gaitKind={scene.gait} accent={scene.accent} />;
-  if (scene.type === "character") {
-    return (
-      <CharacterActor
-        durationInFrames={scene.durationInFrames}
-        action={scene.action}
-        expression={scene.expression ?? "neutral"}
-        accent={scene.accent ?? "#9b83ff"}
-        title={scene.title}
-      />
-    );
-  }
-  return <MotionSceneFrame durationInFrames={scene.durationInFrames} headline={scene.text} portrait={portrait} headlineFontSize={portrait ? 62 : 68} />;
+
+  const environment = "environment" in scene ? scene.environment : undefined;
+  const groundFraction = environment ? GROUND_BY_TYPE[scene.type] : undefined;
+  const sceneNode = (() => {
+    if (scene.type === "title") return <MotionSceneFrame durationInFrames={scene.durationInFrames} headline={scene.title} body={scene.subtitle} portrait={portrait} headlineFontSize={portrait ? 92 : 104} />;
+    if (scene.type === "line-art") return <LineArtWalker durationInFrames={scene.durationInFrames} title={scene.title} gaitKind={scene.gait} accent={scene.accent} environment={environment} />;
+    if (scene.type === "character") {
+      return (
+        <CharacterActor
+          durationInFrames={scene.durationInFrames}
+          action={scene.action}
+          expression={scene.expression ?? "neutral"}
+          accent={scene.accent ?? "#b34d3c"}
+          title={scene.title}
+          environment={environment}
+        />
+      );
+    }
+    return <MotionSceneFrame durationInFrames={scene.durationInFrames} headline={scene.text} portrait={portrait} headlineFontSize={portrait ? 62 : 68} environment={environment} />;
+  })();
+
+  if (!environment || groundFraction === undefined) return sceneNode;
+  return (
+    <>
+      <EnvironmentLayer spec={environment} groundYFraction={groundFraction} frame={frame} fps={fps} />
+      {sceneNode}
+    </>
+  );
 };

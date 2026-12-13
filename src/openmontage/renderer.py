@@ -277,10 +277,15 @@ def build_video_props_from_plan(
     """
     scenes: list[dict[str, Any]] = []
     for scene in plan.scenes:
-        common = {
+        common: dict[str, Any] = {
             "id": scene.id,
             "durationInFrames": scene.duration_in_frames,
         }
+        if scene.environment_setting is not None and scene.environment_time is not None:
+            common["environment"] = {
+                "setting": scene.environment_setting,
+                "time": scene.environment_time,
+            }
         if scene.visual_system == "text":
             scenes.append({**common, "type": "text", "text": scene.narration})
         elif scene.visual_system == "line-art":

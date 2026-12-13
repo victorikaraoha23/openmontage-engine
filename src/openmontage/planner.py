@@ -10,6 +10,8 @@ from openmontage.contracts import RenderProfile
 AnimationSystem = Literal["text", "line-art", "character", "blender-sequence"]
 CharacterAction = Literal["idle", "walk", "run", "wave", "point", "think"]
 CharacterExpression = Literal["neutral", "happy", "surprised"]
+EnvironmentSetting = Literal["room", "city", "nature", "sky", "space"]
+EnvironmentTime = Literal["day", "dusk", "night"]
 
 MAX_SCENES = 12
 FPS = 30
@@ -28,6 +30,8 @@ class ScenePlan(BaseModel):
     visual_description: str = Field(min_length=1, max_length=1_000)
     character_action: CharacterAction | None = None
     character_expression: CharacterExpression | None = None
+    environment_setting: EnvironmentSetting | None = None
+    environment_time: EnvironmentTime | None = None
     blender_asset_pattern: str | None = Field(default=None, max_length=240)
 
     @model_validator(mode="after")
@@ -38,7 +42,12 @@ class ScenePlan(BaseModel):
         elif self.character_action is not None or self.character_expression is not None:
             raise ValueError("Character action and expression are only valid for character scenes.")
 
+        if (self.environment_setting is None) != (self.environment_time is None):
+            raise ValueError("Environment setting and time must be provided together.")
+
         if self.visual_system == "blender-sequence":
+            if self.environment_setting is not None:
+                raise ValueError("Environment selection is not valid for blender-sequence scenes.")
             pattern = self.blender_asset_pattern or ""
             if (
                 pattern.count("{frame}") != 1
@@ -128,13 +137,100 @@ _SURPRISE_WORDS = frozenset({
     "suddenly", "shock", "shocked", "realize", "realized", "realizing",
     "discover", "discovered", "unexpected", "surprise", "surprised", "reveal",
 })
+_SPACE_WORDS = frozenset({
+    "space", "planet", "planets", "star", "stars", "galaxy", "moon", "cosmos",
+    "universe", "rocket", "orbit", "asteroid", "comet",
+})
+_SKY_WORDS = frozenset({
+    "sky", "cloud", "clouds", "bird", "birds", "fly", "flying", "flew",
+    "wind", "horizon", "above", "float", "floating",
+})
+_CITY_WORDS = frozenset({
+    "city", "street", "streets", "traffic", "building", "buildings",
+    "sidewalk", "crowd", "urban", "apartment", "neon", "taxi", "road",
+    "downtown", "skyline",
+})
+_NATURE_WORDS = frozenset({
+    "forest", "jungle", "tree", "trees", "field", "river", "mountain",
+    "mountains", "garden", "park", "leaf", "leaves", "grass", "rain",
+    "storm", "ocean", "sea",
+})
+_ROOM_WORDS = frozenset({
+    "room", "home", "house", "indoors", "kitchen", "bedroom", "desk",
+    "window", "door", "table", "lamp", "quiet",
+})
+_NIGHT_WORDS = frozenset({
+    "night", "midnight", "dark", "darkness", "evening", "shadow",
+    "shadows", "silent", "silence", "still", "alone",
+})
+_DAY_WORDS = frozenset({
+    "morning", "dawn", "sunrise", "day", "noon", "bright", "sunlight",
+    "sunshine",
+})
+
+_DEFAULT_TIME_BY_SETTING: dict[str, EnvironmentTime] = {
+    "city": "night",
+    "nature": "day",
+    "sky": "day",
+    "space": "night",
+    "room": "day",
+}
+
+
+def _select_environment(
+    sentence: str,
+    setting_hint: str | None = None,
+) -> tuple[EnvironmentSetting, EnvironmentTime]:
+    """Deterministically choose an environment setting and time of day.
+
+    Sentence keywords take precedence; the production title is only a hint
+    for sentences that name no environment of their own.
+    """
+    words = set(re.findall(r"[a-z']+", sentence.lower()))
+    hint_words = set(re.findall(r"[a-z']+", setting_hint.lower())) if setting_hint else set()
+
+    def pick_setting(source: set[str]) -> EnvironmentSetting | None:
+        if source & _SPACE_WORDS:
+            return "space"
+        if source & _CITY_WORDS:
+            return "city"
+        if source & _NATURE_WORDS:
+            return "nature"
+        if source & _SKY_WORDS:
+            return "sky"
+        if source & _ROOM_WORDS:
+            return "room"
+        return None
+
+    setting: EnvironmentSetting | None = pick_setting(words)
+    if setting is None:
+        setting = pick_setting(hint_words)
+    if setting is None:
+        setting = "room"
+
+    searchable = words | hint_words
+    if searchable & _NIGHT_WORDS:
+        time: EnvironmentTime = "night"
+    elif searchable & _DAY_WORDS:
+        time = "day"
+    else:
+        time = _DEFAULT_TIME_BY_SETTING[setting]
+    return setting, time
 
 
 def _select_visual(
     sentence: str,
     index: int,
-) -> tuple[AnimationSystem, CharacterAction | None, CharacterExpression | None, str]:
-    """Deterministically choose a visual system for one sentence.
+    setting_hint: str | None = None,
+) -> tuple[
+    AnimationSystem,
+    CharacterAction | None,
+    CharacterExpression | None,
+    str,
+    EnvironmentSetting,
+    EnvironmentTime,
+]:
+    """Deterministically choose a visual system and environment for one sentence.
 
     The opening scene always uses the ink line-art walker as the channel
     signature. Later scenes are chosen by keyword families; the mapping is a
@@ -142,32 +238,33 @@ def _select_visual(
     same storyboard.
     """
     words = set(re.findall(r"[a-z']+", sentence.lower()))
+    setting, time_of_day = _select_environment(sentence, setting_hint)
 
     if index == 0:
         description = "Ink figure walks in to open the story."
-        return "line-art", None, None, description
+        return "line-art", None, None, description, setting, time_of_day
 
     if words & _SURPRISE_WORDS:
         description = "Ink figure reacts with surprise."
-        return "character", "idle", "surprised", description
+        return "character", "idle", "surprised", description, setting, time_of_day
     if words & _RUN_WORDS:
         description = "Ink figure runs to show urgency."
-        return "character", "run", "neutral", description
+        return "character", "run", "neutral", description, setting, time_of_day
     if words & _MOTION_WORDS:
         description = "Ink figure walks to show motion."
-        return "character", "walk", "neutral", description
+        return "character", "walk", "neutral", description, setting, time_of_day
     if words & _WAVE_WORDS:
         description = "Ink figure waves in greeting."
-        return "character", "wave", "happy", description
+        return "character", "wave", "happy", description, setting, time_of_day
     if words & _POINT_WORDS:
         description = "Ink figure points out the key detail."
-        return "character", "point", "neutral", description
+        return "character", "point", "neutral", description, setting, time_of_day
     if words & _THINK_WORDS:
         description = "Ink figure pauses in thought."
-        return "character", "think", "neutral", description
+        return "character", "think", "neutral", description, setting, time_of_day
 
     description = "Kinetic typography presents the key idea."
-    return "text", None, None, description
+    return "text", None, None, description, setting, time_of_day
 
 
 class RuleBasedPlanningProvider:
@@ -214,6 +311,8 @@ class RuleBasedPlanningProvider:
                         if system == "character"
                         else {}
                     ),
+                    "environment_setting": environment_setting,
+                    "environment_time": environment_time,
                     "id": f"scene-{index:02d}",
                     "narration": sentence,
                     "duration_in_frames": durations[index - 1],
@@ -221,7 +320,8 @@ class RuleBasedPlanningProvider:
                     "visual_description": description,
                 }
                 for index, sentence in enumerate(sentences, start=1)
-                for system, action, expression, description in [_select_visual(sentence, index - 1)]
+                for system, action, expression, description, environment_setting, environment_time
+                in [_select_visual(sentence, index - 1, title)]
             ],
         }
 

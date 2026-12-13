@@ -1,6 +1,8 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { gait } from "../line-art/gait";
+import { environmentPalette, SETTING_LABEL } from "../environments/palettes";
+import type { EnvironmentSpec } from "../environments/palettes";
 import type { CharacterAction, CharacterExpression } from "./types";
 
 export type CharacterActorProps = {
@@ -9,7 +11,11 @@ export type CharacterActorProps = {
   expression: CharacterExpression;
   accent: string;
   title?: string;
+  environment?: EnvironmentSpec;
 };
+
+const DEFAULT_INK = "#25231f";
+const DEFAULT_PAPER = "#f7f5ef";
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
@@ -19,7 +25,11 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
   expression,
   accent,
   title,
+  environment,
 }) => {
+  const palette = environment ? environmentPalette(environment.time) : null;
+  const ink = palette ? palette.ink : DEFAULT_INK;
+  const faceFill = palette ? palette.paper : "#fffdf8";
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const seconds = frame / fps;
@@ -52,39 +62,39 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
   const eyeY = expression === "surprised" ? 91 : 93;
 
   return (
-    <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", backgroundColor: "#f7f5ef", opacity, overflow: "hidden" }}>
-      {title ? <div style={{ position: "absolute", top: "12%", left: "9%", right: "9%", color: "#25231f", fontSize: 58, fontWeight: 750, lineHeight: 1.08 }}>{title}</div> : null}
+    <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", backgroundColor: palette ? "transparent" : DEFAULT_PAPER, opacity, overflow: "hidden" }}>
+      {title ? <div style={{ position: "absolute", top: "12%", left: "9%", right: "9%", color: ink, fontSize: 58, fontWeight: 750, lineHeight: 1.08 }}>{title}</div> : null}
       <svg viewBox="0 0 200 300" role="img" aria-label={`Line Figure character: ${action}, ${expression}`} style={{ width: "58%", height: "62%", overflow: "visible" }}>
-        <ellipse cx="100" cy="270" rx="48" ry="7" fill="#25231f" opacity="0.12" />
+        <ellipse cx="100" cy="270" rx="48" ry="7" fill={ink} opacity="0.12" />
         <g transform={`translate(0 ${bob})`}>
-          <path d="M 100 132 L 100 210" stroke="#25231f" strokeWidth="12" strokeLinecap="round" />
+          <path d="M 100 132 L 100 210" stroke={ink} strokeWidth="12" strokeLinecap="round" />
           <path d="M 100 150 Q 78 156 72 187 L 128 187 Q 122 156 100 150 Z" fill={accent} opacity="0.95" />
           <g transform={`rotate(${leftArm} 91 151)`}>
-            <path d="M 91 151 L 65 190 L 57 216" fill="none" stroke="#25231f" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="57" cy="216" r="5" fill="#25231f" />
+            <path d="M 91 151 L 65 190 L 57 216" fill="none" stroke={ink} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="57" cy="216" r="5" fill={ink} />
           </g>
           <g transform={`rotate(${rightArm} 109 151)`}>
-            <path d="M 109 151 L 135 190 L 143 216" fill="none" stroke="#25231f" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="143" cy="216" r="5" fill="#25231f" />
+            <path d="M 109 151 L 135 190 L 143 216" fill="none" stroke={ink} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="143" cy="216" r="5" fill={ink} />
           </g>
           <g transform={`rotate(${leftLeg} 94 208)`}>
-            <path d="M 94 208 L 82 244 L 76 264" fill="none" stroke="#25231f" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M 76 264 L 57 266" stroke="#25231f" strokeWidth="9" strokeLinecap="round" />
+            <path d="M 94 208 L 82 244 L 76 264" fill="none" stroke={ink} strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M 76 264 L 57 266" stroke={ink} strokeWidth="9" strokeLinecap="round" />
           </g>
           <g transform={`rotate(${rightLeg} 106 208)`}>
-            <path d="M 106 208 L 118 244 L 124 264" fill="none" stroke="#25231f" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M 124 264 L 143 266" stroke="#25231f" strokeWidth="9" strokeLinecap="round" />
+            <path d="M 106 208 L 118 244 L 124 264" fill="none" stroke={ink} strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M 124 264 L 143 266" stroke={ink} strokeWidth="9" strokeLinecap="round" />
           </g>
-          <circle cx="100" cy="91" r="31" fill="#fffdf8" stroke="#25231f" strokeWidth="5" />
-          <circle cx="89" cy={eyeY} r={expression === "surprised" ? 3.8 : 2.8} fill="#25231f" />
-          <circle cx="111" cy={eyeY} r={expression === "surprised" ? 3.8 : 2.8} fill="#25231f" />
-          <path d={mouth} fill="none" stroke="#25231f" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="100" cy="91" r="31" fill="#fffdf8" stroke={ink} strokeWidth="5" />
+          <circle cx="89" cy={eyeY} r={expression === "surprised" ? 3.8 : 2.8} fill={ink} />
+          <circle cx="111" cy={eyeY} r={expression === "surprised" ? 3.8 : 2.8} fill={ink} />
+          <path d={mouth} fill="none" stroke={ink} strokeWidth="2.8" strokeLinecap="round" />
           {action === "think" ? <circle cx="128" cy="55" r="8" fill={accent} /> : null}
           {action === "point" ? <path d="M 143 216 L 165 198" fill="none" stroke={accent} strokeWidth="5" strokeLinecap="round" /> : null}
         </g>
       </svg>
-      <div style={{ position: "absolute", bottom: "12%", color: "#716b62", fontSize: 18, letterSpacing: 3, fontWeight: 700 }}>
-        {action.toUpperCase()} / {expression.toUpperCase()}
+      <div style={{ position: "absolute", bottom: "12%", color: palette ? palette.inkFaint : "#716b62", fontSize: 18, letterSpacing: 3, fontWeight: 700 }}>
+        {palette ? `${SETTING_LABEL[environment!.setting]} / ` : ""}{action.toUpperCase()} / {expression.toUpperCase()}
       </div>
     </AbsoluteFill>
   );
