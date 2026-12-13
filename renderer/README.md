@@ -22,7 +22,7 @@ npm run typecheck
 npm run render:sample
 ```
 
-The sample includes title, text, and ink-reveal scenes. It is a renderer smoke test, not the final production visual system.
+The sample includes title, text, and a procedural line-art walking character. It is a renderer smoke test, not the final production visual system.
 
 Available compositions:
 
@@ -33,13 +33,25 @@ Available compositions:
 ## Motion system
 
 - Remotion's `useCurrentFrame()` is the master clock.
-- GSAP timelines are created paused and explicitly seeked to `frame / fps`.
-- No GSAP timeline is allowed to free-run or use wall-clock playback for rendered animation.
-- SVG paths and nodes are reusable visual primitives; scene content remains structured data.
-- Ink scenes accept a list of SVG path strokes with stable IDs, stroke colors, widths, and optional start frames. Each path is measured at render time and revealed by animating its dash offset.
-- Existing title and text scene contracts remain compatible with Python job submissions.
+- GSAP timelines used by existing motion-graphics scenes are created paused and explicitly seeked to `frame / fps`.
+- The line-art gait solver is pure: a pose is calculated directly from elapsed scene time. It does not use requestAnimationFrame, wall-clock time, or mutable per-frame physics state.
+- The line-art drawing primitives output SVG path data. React renders the paths declaratively, so arbitrary frames can be rendered in parallel.
+- The walking character is adapted from [JDhruv14/line-art-animation](https://github.com/JDhruv14/line-art-animation). Its MIT license is retained at `src/line-art/UPSTREAM-LICENSE`. The upstream DOM animation loop and plugin/MCP packaging are intentionally not imported.
 
-This makes the same frame reproducible regardless of render speed, worker load, or frame sampling order.
+Supported line-art scene props:
+
+```json
+{
+  "id": "walker",
+  "type": "line-art",
+  "durationInFrames": 300,
+  "title": "A character in motion",
+  "gait": "walk",
+  "accent": "#b34d3c"
+}
+```
+
+Gait options: `walk`, `shuffle`, `run`. Character motion is calculated from Remotion's frame and fps; never add requestAnimationFrame or performance.now() to renderer code.
 
 ## Python worker integration
 
@@ -59,11 +71,9 @@ curl -X POST http://127.0.0.1:8000/v1/jobs \
   -d '{"title":"A sample video","script":"First sentence. Second sentence.","profile":"portrait"}'
 ```
 
-The worker converts the script into a title scene followed by sentence scenes, invokes Remotion, and stores the resulting MP4 at:
+The worker currently generates title and text scenes from script sentences. Line-art scenes are renderer-level capabilities and are not yet exposed through the Python job contract. That integration should be a separate, explicit contract change rather than silently expanding the API.
 
-`.openmontage/artifacts/<job-id>/video.mp4`
-
-Poll `GET /v1/jobs/<job-id>` for status and the relative `artifact_path`. The API binds to localhost by default; do not expose it publicly without authentication and deployment hardening.
+The worker stores the resulting MP4 at `.openmontage/artifacts/<job-id>/video.mp4`. Poll `GET /v1/jobs/<job-id>` for status and the relative `artifact_path`. The API binds to localhost by default; do not expose it publicly without authentication and deployment hardening.
 
 ## Configuration
 
