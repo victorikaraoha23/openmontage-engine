@@ -2,11 +2,12 @@
 
 import json
 import logging
+import shutil
 import subprocess
 import tempfile
 import time
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,12 @@ class RenderCancelled(RenderError):
     """Raised when a running render is cancelled by the caller."""
 
 
-def build_video_props(title: str, script: str, profile: str) -> dict[str, Any]:
+def build_video_props(
+    title: str,
+    script: str,
+    profile: str,
+    audio_tracks: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Convert the stable API request into the renderer's typed scene contract."""
     import re
 
@@ -55,7 +61,74 @@ def build_video_props(title: str, script: str, profile: str) -> dict[str, Any]:
         }
         for index, sentence in enumerate(sentences, start=1)
     )
-    return {"profile": profile, "scenes": scenes}
+    total_duration = sum(scene["durationInFrames"] for scene in scenes)
+
+    normalized_tracks: list[dict[str, Any]] = []
+    for track in audio_tracks or []:
+        start = int(track.get("start_frame", 0))
+        duration = int(track["duration_in_frames"])
+        if start + duration > total_duration:
+            raise ValueError(
+                f"Audio track '{track['asset']}' ends after the video timeline "
+                f"({start + duration} > {total_duration} frames)."
+            )
+        normalized_tracks.append(
+            {
+                "kind": track["kind"],
+                "asset": track["asset"],
+                "startFrame": start,
+                "durationInFrames": duration,
+                "volume": float(track.get("volume", 1.0)),
+                "loop": bool(track.get("loop", False)),
+                "fadeInFrames": int(track.get("fade_in_frames", 0)),
+                "fadeOutFrames": int(track.get("fade_out_frames", 0)),
+            }
+        )
+
+    return {
+        "profile": profile,
+        "scenes": scenes,
+        "audioTracks": normalized_tracks,
+    }
+
+
+def stage_audio_assets(
+    tracks: list[dict[str, Any]],
+    assets_dir: Path,
+    renderer_public_dir: Path,
+    job_id: str,
+) -> tuple[list[dict[str, Any]], Path | None]:
+    """Copy validated job audio into Remotion's public directory for this render."""
+    if not tracks:
+        return [], None
+
+    source_root = assets_dir.resolve()
+    stage_dir = renderer_public_dir / "openmontage-audio" / job_id
+    staged: list[dict[str, Any]] = []
+
+    try:
+        for index, track in enumerate(tracks):
+            relative_asset = PurePosixPath(track["asset"])
+            source = (source_root / Path(*relative_asset.parts)).resolve()
+            if not source.is_relative_to(source_root):
+                raise RenderError("Audio asset path escapes the configured audio assets directory.")
+            if not source.is_file():
+                raise RenderError(f"Audio asset does not exist: {track['asset']}")
+
+            destination_name = f"track-{index:02d}{source.suffix.lower()}"
+            destination = stage_dir / destination_name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+            staged.append(
+                {
+                    **track,
+                    "src": f"openmontage-audio/{job_id}/{destination_name}",
+                }
+            )
+        return staged, stage_dir
+    except Exception:
+        shutil.rmtree(stage_dir, ignore_errors=True)
+        raise
 
 
 class RemotionRenderer:
