@@ -10,6 +10,7 @@ RenderProfile = Literal["portrait", "landscape", "square"]
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 AudioKind = Literal["narration", "music", "sfx"]
 AUDIO_EXTENSIONS = {".aac", ".flac", ".m4a", ".mp3", ".ogg", ".wav"}
+KOKORO_LANGUAGES = {"a", "b", "e", "f", "h", "i", "p", "j", "z"}
 
 
 class AudioTrackRequest(BaseModel):
@@ -47,6 +48,27 @@ class AudioTrackRequest(BaseModel):
         return self
 
 
+class NarrationRequest(BaseModel):
+    """Request local Kokoro narration from the job script."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: Literal["kokoro"] = "kokoro"
+    lang_code: str = "a"
+    voice: str = Field(default="af_heart", min_length=1, max_length=80)
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    volume: float = Field(default=1.0, ge=0.0, le=1.0)
+    fade_in_frames: int = Field(default=3, ge=0, le=300)
+    fade_out_frames: int = Field(default=6, ge=0, le=300)
+
+    @field_validator("lang_code")
+    @classmethod
+    def validate_language(cls, value: str) -> str:
+        if value not in KOKORO_LANGUAGES:
+            raise ValueError(f"Unsupported Kokoro language code: {value}.")
+        return value
+
+
 class JobCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -54,6 +76,7 @@ class JobCreateRequest(BaseModel):
     script: str = Field(min_length=1, max_length=30_000)
     profile: RenderProfile = "portrait"
     audio_tracks: list[AudioTrackRequest] = Field(default_factory=list, max_length=64)
+    narration: NarrationRequest | None = None
 
 
 class JobResponse(BaseModel):
