@@ -121,7 +121,7 @@ Install the optional local TTS dependencies from the repository root:
 python -m pip install -e ".[dev,tts]"
 ```
 
-Install the system `espeak-ng` package separately (for example, `sudo apt-get install espeak-ng` on Debian/Ubuntu). Kokoro downloads its model weights on first use and caches them locally. The worker reuses the loaded pipeline for subsequent jobs in the same process.
+Install the system `espeak-ng` package separately: `sudo apt-get install espeak-ng` on Debian/Ubuntu, `brew install espeak-ng` on macOS, or install the Windows x64 MSI from the [espeak-ng releases](https://github.com/espeak-ng/espeak-ng/releases) and ensure its install directory is on `PATH`. Kokoro downloads its model weights on first use and caches them locally. The worker reuses the loaded pipeline for subsequent jobs in the same process.
 
 To generate narration from the job script, include a `narration` object:
 
