@@ -8,7 +8,8 @@ from openmontage.worker import LocalWorker
 class FakeRenderer:
     def render(self, props, output_path, is_cancelled):
         assert props["profile"] == "portrait"
-        assert props["scenes"][0]["type"] == "title"
+        assert props["title"] == "Test production"
+        assert props["scenes"][0]["type"] == "text"
         if is_cancelled():
             from openmontage.renderer import RenderCancelled
 
