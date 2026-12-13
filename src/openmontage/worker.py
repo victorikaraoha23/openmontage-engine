@@ -123,17 +123,51 @@ class LocalWorker:
                 profile=request["profile"],
                 target_duration_seconds=target_duration_seconds,
             )
+            video_duration_frames = sum(
+                scene.duration_in_frames for scene in plan.scenes
+            )
+            if not any(track.get("kind") == "music" for track in audio_tracks):
+                bundled_music = (
+                    Path(__file__).resolve().parents[2]
+                    / "assets"
+                    / "audio"
+                    / "openmontage-default-loop.mp3"
+                )
+                if not bundled_music.is_file():
+                    raise FileNotFoundError(
+                        "Bundled default music asset is missing from the installation."
+                    )
+                default_music_asset = "defaults/openmontage-default-loop.mp3"
+                default_music_path = (
+                    self.artifacts_dir.parent / "audio" / default_music_asset
+                )
+                default_music_path.parent.mkdir(parents=True, exist_ok=True)
+                if not default_music_path.exists():
+                    shutil.copy2(bundled_music, default_music_path)
+                audio_tracks.append(
+                    {
+                        "kind": "music",
+                        "asset": default_music_asset,
+                        "start_frame": 0,
+                        "duration_in_frames": video_duration_frames,
+                        "volume": 0.16,
+                        "loop": True,
+                        "fade_in_frames": 30,
+                        "fade_out_frames": 60,
+                    }
+                )
             props = build_video_props_from_plan(plan, audio_tracks)
             raise_if_cancelled()
 
-            if props["audioTracks"]:
+            renderer_dir = getattr(self.renderer, "renderer_dir", None)
+            if props["audioTracks"] and renderer_dir is not None:
                 audio_tracks, staged_audio_dir = stage_audio_assets(
                     props["audioTracks"],
                     self.artifacts_dir.parent / "audio",
-                    self.renderer.renderer_dir / "public",
+                    renderer_dir / "public",
                     job_id,
                 )
-            else:
+            elif not props["audioTracks"]:
                 audio_tracks = []
             props["audioTracks"] = audio_tracks
 
