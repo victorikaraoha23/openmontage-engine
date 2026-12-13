@@ -19,6 +19,7 @@ def create_app(
 ) -> FastAPI:
     settings = Settings.from_env()
     store = JobStore(database_path or settings.database_path)
+    data_root = (database_path.parent if database_path else settings.data_dir).resolve()
     configured_api_key = api_key if api_key is not None else os.getenv(
         "OPENMONTAGE_API_KEY"
     )
@@ -112,7 +113,6 @@ def create_app(
         relative_path = Path(job["artifact_path"])
         if relative_path.is_absolute():
             raise HTTPException(status_code=404, detail="Artifact not found.")
-        data_root = settings.data_dir.resolve()
         artifact_path = (data_root / relative_path).resolve()
         if not artifact_path.is_relative_to(data_root) or not artifact_path.is_file():
             raise HTTPException(status_code=404, detail="Artifact not found.")
