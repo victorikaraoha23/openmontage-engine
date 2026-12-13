@@ -94,7 +94,7 @@ class PlanningProvider(Protocol):
 
 
 def _split_script(script: str) -> list[str]:
-    parts = [part.strip() for part in re.split(r"(?<=[.!?])\\s+", script.strip()) if part.strip()]
+    parts = [part.strip() for part in re.split(r"(?<=[.!?])\s+", script.strip()) if part.strip()]
     return parts or [script.strip()]
 
 
