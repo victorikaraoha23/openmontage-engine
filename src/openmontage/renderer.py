@@ -235,6 +235,20 @@ class RemotionRenderer:
             if log_path is not None:
                 log_path.unlink(missing_ok=True)
 
+    def validate(self, props: dict[str, Any], output_path: Path) -> dict[str, Any]:
+        """Run deterministic media checks after a successful Remotion render."""
+        from openmontage.qa import validate_render
+
+        expected_frames = sum(
+            scene["durationInFrames"] for scene in props["scenes"]
+        )
+        return validate_render(
+            video_path=output_path,
+            profile=props["profile"],
+            expected_duration_frames=expected_frames,
+            narration_expected=bool(props.get("audioTracks")),
+        )
+
     def _stop_process(self, process: subprocess.Popen[bytes]) -> None:
         if process.poll() is not None:
             return

@@ -29,3 +29,16 @@ The repository is being rebuilt from a clean foundation. The first milestone is 
 7. Add infrastructure only when a demonstrated requirement justifies it.
 
 See [Architecture Overview](docs/architecture/overview.md) and [Development Workflow](docs/development/workflow.md).
+
+
+## Render quality assurance
+
+Production renders are checked with FFprobe before a job can be marked successful.
+The technical gate verifies the MP4-compatible container, H.264 video stream,
+profile dimensions, 30 fps frame rate, expected timeline duration, and the presence
+of an audio stream whenever audio tracks were requested. A successful job stores
+a `qa-report.json` beside `video.mp4`.
+
+Install FFmpeg and ensure both `ffmpeg` and `ffprobe` are available on PATH.
+Creative quality (story clarity, visual appeal, pacing, factual accuracy) is not
+certified by these deterministic checks and remains a separate review step.

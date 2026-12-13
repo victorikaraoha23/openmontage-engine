@@ -1,5 +1,6 @@
 """Single-process local worker that turns jobs into rendered MP4 artifacts."""
 
+import json
 import logging
 import shutil
 import time
@@ -106,6 +107,15 @@ class LocalWorker:
                 output_path=output_path,
                 is_cancelled=lambda: self.store.is_cancel_requested(job_id),
             )
+
+            validate = getattr(self.renderer, "validate", None)
+            if callable(validate):
+                qa_report = validate(props, output_path)
+                qa_path = output_path.parent / "qa-report.json"
+                qa_path.write_text(
+                    json.dumps(qa_report, indent=2),
+                    encoding="utf-8",
+                )
 
             relative_path = output_path.relative_to(self.artifacts_dir.parent)
             if not self.store.mark_succeeded(job_id, relative_path.as_posix()):
