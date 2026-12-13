@@ -64,7 +64,7 @@ def validate_render(
     video_path: Path,
     profile: str,
     expected_duration_frames: int,
-    narration_expected: bool,
+    audio_expected: bool,
     ffprobe_executable: str = "ffprobe",
 ) -> dict[str, Any]:
     """Validate container, video stream, dimensions, frame rate, duration and audio."""
@@ -116,8 +116,8 @@ def validate_render(
             f"Expected duration near {expected_duration:.3f}s, found {actual_duration:.3f}s."
         )
 
-    if narration_expected and not audio_streams:
-        errors.append("Narration was requested but the rendered video has no audio stream.")
+    if audio_expected and not audio_streams:
+        errors.append("Audio was requested but the rendered video has no audio stream.")
 
     report = {
         "passed": not errors,
@@ -134,7 +134,7 @@ def validate_render(
             "profile": profile,
             "duration_frames": expected_duration_frames,
             "duration_seconds": round(expected_duration, 3),
-            "narration": narration_expected,
+            "audio": audio_expected,
         },
         "errors": errors,
         "warnings": [],
