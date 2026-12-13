@@ -44,7 +44,7 @@ class ScenePlan(BaseModel):
             if (
                 pattern.count("{frame}") != 1
                 or pattern.startswith("/")
-                or "\\\\" in pattern
+                or "\\" in pattern
                 or ".." in pattern.split("/")
             ):
                 raise ValueError(
