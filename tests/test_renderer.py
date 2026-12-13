@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from openmontage.planner import ProductionPlan, ProductionPlanner
+from openmontage.planner import ProductionPlan
 from openmontage.renderer import (
     RemotionRenderer,
     RenderError,
