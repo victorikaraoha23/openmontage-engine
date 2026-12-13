@@ -51,7 +51,23 @@ export type AudioTrackSpec = {
   fadeOutFrames: number;
 };
 
-export type SceneSpec = TitleSceneSpec | TextSceneSpec | LineArtSceneSpec | CharacterSceneSpec;
+export type BlenderSequenceSceneSpec = {
+  id: string;
+  type: "blender-sequence";
+  durationInFrames: number;
+  /** Remotion public asset pattern containing the literal token {frame}. */
+  srcPattern: string;
+  frameStart: number;
+  frameCount: number;
+  sourceFps: number;
+};
+
+export type SceneSpec =
+  | TitleSceneSpec
+  | TextSceneSpec
+  | LineArtSceneSpec
+  | CharacterSceneSpec
+  | BlenderSequenceSceneSpec;
 
 export type VideoProps = {
   scenes: SceneSpec[];
@@ -87,6 +103,20 @@ export const getTotalDurationInFrames = (scenes: SceneSpec[]): number => {
       }
       if (scene.accent !== undefined && !scene.accent.trim()) {
         throw new Error(`Line-art scene "${scene.id}" accent must not be blank.`);
+      }
+    }
+    if (scene.type === "blender-sequence") {
+      if (!scene.srcPattern.includes("{frame}")) {
+        throw new Error("Blender sequence srcPattern must contain {frame}.");
+      }
+      if (!Number.isInteger(scene.frameStart) || scene.frameStart < 1) {
+        throw new Error("Blender sequence frameStart must be positive.");
+      }
+      if (!Number.isInteger(scene.frameCount) || scene.frameCount < 1) {
+        throw new Error("Blender sequence frameCount must be positive.");
+      }
+      if (!Number.isInteger(scene.sourceFps) || scene.sourceFps < 1 || scene.sourceFps > 120) {
+        throw new Error("Blender sequence sourceFps must be between 1 and 120.");
       }
     }
     if (scene.type === "character") {
