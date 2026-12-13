@@ -24,6 +24,47 @@ MIN_SCENE_FRAMES = 30
 NARRATION_TAIL_FRAMES = 45
 
 
+def _scene_starts(scenes: list) -> list[int]:
+    starts: list[int] = []
+    cursor = 0
+    for scene in scenes:
+        starts.append(cursor)
+        cursor += scene.duration_in_frames
+    return starts
+
+
+def _speech_by_scene(
+    scenes: list,
+    starts: list[int],
+    timings: list[WordTiming],
+) -> dict[str, list[dict[str, object]]]:
+    """Build scene-relative speech cues for character scenes.
+
+    A word belongs to the scene whose span contains its onset, so the mouth
+    moves exactly when that sentence's words are heard.
+    """
+    by_scene: dict[str, list[dict[str, object]]] = {}
+    for scene, start in zip(scenes, starts, strict=False):
+        if scene.visual_system != "character":
+            continue
+        end = start + scene.duration_in_frames
+        cues: list[dict[str, object]] = []
+        for timing in timings:
+            onset = round(timing.start_seconds * FPS)
+            if not start <= onset < end:
+                continue
+            offset = round((timing.start_seconds + timing.duration_seconds) * FPS)
+            cue_end = min(max(offset, onset + 1), end)
+            cues.append({
+                "text": timing.text,
+                "startFrame": onset - start,
+                "durationInFrames": cue_end - onset,
+            })
+        if cues:
+            by_scene[scene.id] = cues
+    return by_scene
+
+
 def _narration_word_timings(
     raw_timings: tuple[dict[str, float | str], ...],
 ) -> list[WordTiming]:
@@ -196,12 +237,18 @@ class LocalWorker:
                 target_duration_seconds=target_duration_seconds,
             )
             caption_cues: list[dict[str, object]] = []
+            speech_map: dict[str, list[dict[str, object]]] = {}
             if narration_timings:
                 total_frames = narration_frames + NARRATION_TAIL_FRAMES
                 spans = sentence_spans(request["script"], narration_timings)
                 plan = _retimed_plan(plan, spans, total_frames)
                 if narration.get("captions", True):
                     caption_cues = build_caption_cues(narration_timings)
+                speech_map = _speech_by_scene(
+                    plan.scenes,
+                    _scene_starts(plan.scenes),
+                    narration_timings,
+                )
             video_duration_frames = sum(
                 scene.duration_in_frames for scene in plan.scenes
             )
@@ -240,6 +287,7 @@ class LocalWorker:
                 audio_tracks,
                 captions=caption_cues,
                 chrome=not caption_cues,
+                speech_by_scene=speech_map,
             )
             raise_if_cancelled()
 

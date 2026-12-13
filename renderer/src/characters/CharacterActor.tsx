@@ -1,9 +1,9 @@
 import React from "react";
-import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { gait } from "../line-art/gait";
 import { environmentPalette, SETTING_LABEL } from "../environments/palettes";
 import type { EnvironmentSpec } from "../environments/palettes";
-import type { CharacterAction, CharacterExpression } from "./types";
+import type { CharacterAction, CharacterExpression, SpeechCue } from "./types";
 
 export type CharacterActorProps = {
   durationInFrames: number;
@@ -12,12 +12,50 @@ export type CharacterActorProps = {
   accent: string;
   title?: string;
   environment?: EnvironmentSpec;
+  speech?: SpeechCue[];
 };
 
 const DEFAULT_INK = "#25231f";
 const DEFAULT_PAPER = "#f7f5ef";
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+type Viseme = "closed" | "aa" | "ee" | "oo";
+
+const visemeForWord = (word: string): Viseme => {
+  const lower = word.toLowerCase();
+  if (/[ou]/.test(lower)) return "oo";
+  if (/[ei]/.test(lower)) return "ee";
+  if (/a/.test(lower)) return "aa";
+  return "closed";
+};
+
+const activeViseme = (
+  frame: number,
+  speech: SpeechCue[] | undefined,
+): { viseme: Viseme; energy: number; emphasis: boolean } => {
+  if (!speech || speech.length === 0) return { viseme: "closed", energy: 0, emphasis: false };
+  const cue = speech.find((c) => frame >= c.startFrame && frame < c.startFrame + c.durationInFrames);
+  if (!cue) return { viseme: "closed", energy: 0, emphasis: false };
+  const progress = (frame - cue.startFrame) / Math.max(1, cue.durationInFrames);
+  const energy = Math.sin(progress * Math.PI);
+  const emphasis = cue.text.replace(/[^a-z]/gi, "").length >= 6;
+  return { viseme: visemeForWord(cue.text), energy, emphasis };
+};
+
+const MouthShape: React.FC<{ viseme: Viseme; energy: number; ink: string }> = ({ viseme, energy, ink }) => {
+  const open = 0.35 + energy * 0.65;
+  if (viseme === "aa") {
+    return <ellipse cx="100" cy="116" rx={4 + 3 * open} ry={1.6 + 4.6 * open} fill={ink} opacity={0.9} />;
+  }
+  if (viseme === "oo") {
+    return <circle cx="100" cy="116" r={1.6 + 2.6 * open} fill={ink} opacity={0.9} />;
+  }
+  if (viseme === "ee") {
+    return <path d={`M ${93 - 2 * open} 116 Q 100 ${113.4 + 1.2 * open} ${107 + 2 * open} 116`} fill="none" stroke={ink} strokeWidth={2.6} strokeLinecap="round" />;
+  }
+  return <path d="M 93.5 116 Q 100 117.4 106.5 116" fill="none" stroke={ink} strokeWidth={2.6} strokeLinecap="round" />;
+};
 
 export const CharacterActor: React.FC<CharacterActorProps> = ({
   durationInFrames,
@@ -26,74 +64,119 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
   accent,
   title,
   environment,
+  speech,
 }) => {
   const palette = environment ? environmentPalette(environment.time) : null;
   const ink = palette ? palette.ink : DEFAULT_INK;
-  const faceFill = palette ? palette.paper : "#fffdf8";
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const seconds = frame / fps;
+
+  const { viseme, energy, emphasis } = activeViseme(frame, speech);
+  const talking = energy > 0;
+
   const wave = Math.sin(seconds * Math.PI * 3);
   const idleBob = Math.sin(seconds * Math.PI * 2) * 2;
   const isMoving = action === "walk" || action === "run";
   const gaitModel = isMoving ? gait({ kind: action === "run" ? "run" : "walk" }) : null;
   const motion = gaitModel ? gaitModel.pose(seconds / gaitModel.period) : null;
-  const bob = motion ? motion.bob * 1.4 : idleBob;
+  const bob = motion ? motion.bob * 1.4 : idleBob + (talking ? Math.sin(seconds * Math.PI * 5.2) * 1.4 : 0);
   const stride = motion ? (motion.feet[0].ankle[0] - motion.feet[1].ankle[0]) / 16 : wave;
-  const leftLeg = isMoving ? clamp(stride * 18, -24, 24) : action === "idle" ? 0 : wave * 3;
+  const leftLeg = isMoving ? clamp(stride * 18, -24, 24) : 0;
   const rightLeg = -leftLeg;
-  const leftArm = action === "wave" ? -105 + wave * 13
-    : action === "point" ? -72
-      : action === "think" ? -118
-        : isMoving ? clamp(-stride * 22, -28, 28) : wave * 4;
-  const rightArm = action === "wave" ? 18
-    : action === "point" ? 78
-      : action === "think" ? 12
-        : isMoving ? clamp(stride * 22, -28, 28) : -wave * 4;
+  const leftArm = action === "wave" ? -108 + wave * 13
+    : action === "point" ? -74
+      : action === "think" ? -120
+        : action === "talk" ? -28 + Math.sin(seconds * Math.PI * 2.4) * 14
+          : isMoving ? clamp(-stride * 22, -28, 28) : wave * 4;
+  const rightArm = action === "wave" ? 20
+    : action === "point" ? 80
+      : action === "think" ? 14
+        : action === "talk" ? 30 + Math.sin(seconds * Math.PI * 2.4 + 1.1) * 16
+          : isMoving ? clamp(stride * 22, -28, 28) : -wave * 4;
+
+  const talkPop = talking ? spring({ frame: frame % 8, fps, config: { damping: 12, stiffness: 120 } }) : 0;
+  const headTilt = talking ? Math.sin(seconds * Math.PI * 1.6) * 2.2 : Math.sin(seconds * Math.PI * 0.7) * 1.2;
+  const headNod = emphasis ? Math.sin((frame % 12) / 12 * Math.PI) * 2.4 : 0;
+
+  const blinkCycle = (seconds + (Math.abs(Math.sin(frame * 12.9898)) * 2.2)) % 2.7;
+  const blinking = blinkCycle > 2.58 ? 1 : 0;
+  const eyeOpen = 1 - blinking;
+
   const opacity = interpolate(
     frame,
     [0, Math.min(10, durationInFrames / 2), Math.max(0, durationInFrames - 10), durationInFrames],
     [0, 1, 1, 0],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
   );
-  const mouth = expression === "happy" ? "M 91 112 Q 100 122 109 112"
-    : expression === "surprised" ? "M 100 111 m -4 0 a 4 5 0 1 0 8 0 a 4 5 0 1 0 -8 0"
-      : "M 93 115 Q 100 117 107 115";
-  const eyeY = expression === "surprised" ? 91 : 93;
+
+  const surprised = expression === "surprised";
+  const happy = expression === "happy";
+  const browLift = surprised ? -4.5 : happy ? -1.8 : 0;
+  const browExtra = talking ? -energy * 1.2 : 0;
+  const eyeR = surprised ? 4.2 : 3.1;
 
   return (
     <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", backgroundColor: palette ? "transparent" : DEFAULT_PAPER, opacity, overflow: "hidden" }}>
-      {title ? <div style={{ position: "absolute", top: "12%", left: "9%", right: "9%", color: ink, fontSize: 58, fontWeight: 750, lineHeight: 1.08 }}>{title}</div> : null}
-      <svg viewBox="0 0 200 300" role="img" aria-label={`Line Figure character: ${action}, ${expression}`} style={{ width: "58%", height: "62%", overflow: "visible" }}>
-        <ellipse cx="100" cy="270" rx="48" ry="7" fill={ink} opacity="0.12" />
+      {title ? <div style={{ position: "absolute", top: "11%", left: "9%", right: "9%", color: ink, fontSize: 54, fontWeight: 750, lineHeight: 1.12, textAlign: "center" }}>{title}</div> : null}
+      <svg viewBox="0 0 200 310" role="img" aria-label={`Ink character: ${action}, ${expression}`} style={{ width: "60%", height: "64%", overflow: "visible" }}>
+        <ellipse cx="100" cy="282" rx="52" ry="7.5" fill={ink} opacity="0.12" />
         <g transform={`translate(0 ${bob})`}>
-          <path d="M 100 132 L 100 210" stroke={ink} strokeWidth="12" strokeLinecap="round" />
-          <path d="M 100 150 Q 78 156 72 187 L 128 187 Q 122 156 100 150 Z" fill={accent} opacity="0.95" />
-          <g transform={`rotate(${leftArm} 91 151)`}>
-            <path d="M 91 151 L 65 190 L 57 216" fill="none" stroke={ink} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="57" cy="216" r="5" fill={ink} />
+          <path d="M 100 138 Q 88 141 84 152 L 116 152 Q 112 141 100 138 Z" fill={ink} opacity="0.85" />
+          <path d="M 86 152 L 79 208 Q 100 214 121 208 L 114 152 Z" fill={accent} stroke={ink} strokeWidth="2.4" strokeLinejoin="round" />
+          <path d="M 79 208 Q 100 213 121 208 L 121 214 Q 100 219 79 214 Z" fill={ink} opacity="0.25" />
+          <g transform={`rotate(${leftArm} 90 156)`}>
+            <path d="M 90 156 L 68 188 L 62 212" fill="none" stroke={ink} strokeWidth="8.4" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="60" cy="216" r="6.2" fill={ink} />
           </g>
-          <g transform={`rotate(${rightArm} 109 151)`}>
-            <path d="M 109 151 L 135 190 L 143 216" fill="none" stroke={ink} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="143" cy="216" r="5" fill={ink} />
+          <g transform={`rotate(${rightArm} 110 156)`}>
+            <path d="M 110 156 L 132 188 L 138 212" fill="none" stroke={ink} strokeWidth="8.4" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="140" cy="216" r="6.2" fill={ink} />
           </g>
-          <g transform={`rotate(${leftLeg} 94 208)`}>
-            <path d="M 94 208 L 82 244 L 76 264" fill="none" stroke={ink} strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M 76 264 L 57 266" stroke={ink} strokeWidth="9" strokeLinecap="round" />
+          <g transform={`rotate(${leftLeg} 93 212)`}>
+            <path d="M 93 212 L 85 246 L 80 272" fill="none" stroke={ink} strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M 80 272 Q 72 274 66 276" stroke={ink} strokeWidth="8" strokeLinecap="round" />
           </g>
-          <g transform={`rotate(${rightLeg} 106 208)`}>
-            <path d="M 106 208 L 118 244 L 124 264" fill="none" stroke={ink} strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M 124 264 L 143 266" stroke={ink} strokeWidth="9" strokeLinecap="round" />
+          <g transform={`rotate(${rightLeg} 107 212)`}>
+            <path d="M 107 212 L 115 246 L 120 272" fill="none" stroke={ink} strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M 120 272 Q 128 274 134 276" stroke={ink} strokeWidth="8" strokeLinecap="round" />
           </g>
-          <circle cx="100" cy="91" r="31" fill="#fffdf8" stroke={ink} strokeWidth="5" />
-          <circle cx="89" cy={eyeY} r={expression === "surprised" ? 3.8 : 2.8} fill={ink} />
-          <circle cx="111" cy={eyeY} r={expression === "surprised" ? 3.8 : 2.8} fill={ink} />
-          <path d={mouth} fill="none" stroke={ink} strokeWidth="2.8" strokeLinecap="round" />
-          {action === "think" ? <circle cx="128" cy="55" r="8" fill={accent} /> : null}
-          {action === "point" ? <path d="M 143 216 L 165 198" fill="none" stroke={accent} strokeWidth="5" strokeLinecap="round" /> : null}
+          <g transform={`rotate(${headTilt + headNod} 100 128)`}>
+            <circle cx="100" cy="92" r="34" fill={palette ? palette.paper : "#fffdf8"} stroke={ink} strokeWidth="4.6" />
+            <path d="M 74 78 Q 100 66 126 78" fill="none" stroke={ink} strokeWidth="5" strokeLinecap="round" />
+            <g transform={`translate(0 ${browLift + browExtra})`}>
+              <path d="M 84 82 Q 89 79 94 81.5" fill="none" stroke={ink} strokeWidth="2.6" strokeLinecap="round" />
+              <path d="M 106 81.5 Q 111 79 116 82" fill="none" stroke={ink} strokeWidth="2.6" strokeLinecap="round" />
+            </g>
+            {happy && !blinking ? (
+              <g>
+                <path d="M 85 94 Q 89 90 93 94" fill="none" stroke={ink} strokeWidth="2.6" strokeLinecap="round" />
+                <path d="M 107 94 Q 111 90 115 94" fill="none" stroke={ink} strokeWidth="2.6" strokeLinecap="round" />
+              </g>
+            ) : (
+              <g>
+                <ellipse cx="89" cy="95" rx={eyeR} ry={eyeR * (surprised ? 1.15 : eyeOpen)} fill={ink} />
+                <ellipse cx="111" cy="95" rx={eyeR} ry={eyeR * (surprised ? 1.15 : eyeOpen)} fill={ink} />
+              </g>
+            )}
+            {surprised ? (
+              <ellipse cx="100" cy="114" rx={4.4 * (0.7 + talkPop * 0.3)} ry={5.4} fill={ink} opacity={0.9} />
+            ) : (
+              <MouthShape viseme={viseme} energy={energy} ink={ink} />
+            )}
+            {happy ? <path d="M 82 104 Q 86 107 84 110" fill="none" stroke={ink} strokeWidth="1.8" strokeLinecap="round" opacity="0.5" /> : null}
+          </g>
+          {action === "think" ? (
+            <g>
+              <circle cx="132" cy="52" r="7" fill={accent} />
+              <circle cx="142" cy="41" r="5" fill="none" stroke={accent} strokeWidth="2" />
+              <circle cx="149" cy="33" r="3.4" fill={accent} opacity="0.8" />
+            </g>
+          ) : null}
+          {action === "point" ? <path d="M 140 216 L 166 196" fill="none" stroke={accent} strokeWidth="5" strokeLinecap="round" /> : null}
         </g>
       </svg>
-      <div style={{ position: "absolute", bottom: "12%", color: palette ? palette.inkFaint : "#716b62", fontSize: 18, letterSpacing: 3, fontWeight: 700 }}>
+      <div style={{ position: "absolute", bottom: "11%", color: palette ? palette.inkFaint : "#716b62", fontSize: 17, letterSpacing: 3, fontWeight: 700 }}>
         {palette ? `${SETTING_LABEL[environment!.setting]} / ` : ""}{action.toUpperCase()} / {expression.toUpperCase()}
       </div>
     </AbsoluteFill>

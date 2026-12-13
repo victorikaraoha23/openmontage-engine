@@ -271,6 +271,7 @@ def build_video_props_from_plan(
     audio_tracks: list[dict[str, Any]] | None = None,
     captions: list[dict[str, Any]] | None = None,
     chrome: bool = True,
+    speech_by_scene: dict[str, list[dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Translate a validated production plan into the Remotion scene contract.
 
@@ -313,14 +314,18 @@ def build_video_props_from_plan(
                 "title": scene.narration,
             })
         elif scene.visual_system == "character":
-            scenes.append({
+            scene_props = {
                 **common,
                 "type": "character",
                 "character": "line-figure",
                 "action": scene.character_action,
                 "expression": scene.character_expression or "neutral",
                 "title": scene.narration,
-            })
+            }
+            scene_speech = (speech_by_scene or {}).get(scene.id)
+            if scene_speech:
+                scene_props["speech"] = scene_speech
+            scenes.append(scene_props)
         else:
             raise RenderError(
                 "Blender sequence scenes are not yet executable: frame assets "

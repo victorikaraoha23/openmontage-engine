@@ -6,7 +6,7 @@ import {isPeepCharacter, isPeepPose} from "./peeps/PeepScene";
 export type RenderProfile = "portrait" | "landscape" | "square";
 export type GaitKind = "walk" | "shuffle" | "run";
 export type AudioKind = "narration" | "music" | "sfx";
-export type CharacterAction = "idle" | "walk" | "run" | "wave" | "point" | "think";
+export type CharacterAction = "idle" | "walk" | "run" | "wave" | "point" | "think" | "talk";
 export type CharacterExpression = "neutral" | "happy" | "surprised";
 export type CharacterId = "line-figure";
 export type EnvironmentSetting = "room" | "city" | "nature" | "sky" | "space";
@@ -53,6 +53,13 @@ export type CharacterSceneSpec = {
   title?: string;
   accent?: string;
   environment?: EnvironmentSpec;
+  speech?: SpeechCue[];
+};
+
+export type SpeechCue = {
+  text: string;
+  startFrame: number;
+  durationInFrames: number;
 };
 
 export type LottieSceneSpec = {
@@ -197,7 +204,7 @@ export const getTotalDurationInFrames = (scenes: SceneSpec[]): number => {
       if ((scene.character as string) !== "line-figure") {
         throw new Error(`Character scene "${scene.id}" uses an unsupported character.`);
       }
-      if (!["idle", "walk", "run", "wave", "point", "think"].includes(scene.action)) {
+      if (!["idle", "walk", "run", "wave", "point", "think", "talk"].includes(scene.action)) {
         throw new Error(`Character scene "${scene.id}" uses an unsupported action.`);
       }
       if (scene.expression !== undefined && !["neutral", "happy", "surprised"].includes(scene.expression)) {

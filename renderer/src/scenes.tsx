@@ -160,6 +160,7 @@ export const SceneRenderer: React.FC<SceneProps> = ({ scene, portrait }) => {
           accent={scene.accent ?? "#b34d3c"}
           title={scene.title}
           environment={environment}
+          speech={scene.speech}
         />
       );
     }

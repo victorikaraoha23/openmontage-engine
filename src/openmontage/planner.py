@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from openmontage.contracts import RenderProfile
 
 AnimationSystem = Literal["text", "line-art", "character", "lottie", "peep", "blender-sequence"]
-CharacterAction = Literal["idle", "walk", "run", "wave", "point", "think"]
+CharacterAction = Literal["idle", "walk", "run", "wave", "point", "think", "talk"]
 CharacterExpression = Literal["neutral", "happy", "surprised"]
 EnvironmentSetting = Literal["room", "city", "nature", "sky", "space"]
 EnvironmentTime = Literal["day", "dusk", "night"]
@@ -169,6 +169,11 @@ _THINK_WORDS = frozenset({
     "remember", "remembering", "memory", "memories", "feel", "feeling",
     "feelings", "why", "how", "overthink", "overthinking", "worry",
     "worrying", "afraid", "fear", "dream", "dreams", "imagine",
+})
+_TALK_WORDS = frozenset({
+    "talk", "talks", "talking", "told", "tell", "telling", "says", "saying",
+    "spoke", "speaks", "speaking", "explains", "explaining", "explained",
+    "introduce", "introduces", "announces", "admits", "whispered",
 })
 _SURPRISE_WORDS = frozenset({
     "suddenly", "shock", "shocked", "realize", "realized", "realizing",
@@ -422,6 +427,9 @@ def _select_visual(
         description = "Ink figure walks in to open the story."
         return "line-art", None, None, description, setting, time_of_day, None, None, None
 
+    if words & _TALK_WORDS:
+        description = "Ink character talks to the audience."
+        return "character", "talk", "neutral", description, setting, time_of_day, None, None, None
     if words & _SURPRISE_WORDS:
         description = "Ink figure reacts with surprise."
         return "character", "idle", "surprised", description, setting, time_of_day, None, None, None
