@@ -111,3 +111,39 @@ The worker stores the resulting MP4 at `.openmontage/artifacts/<job-id>/video.mp
 - `OPENMONTAGE_RENDERER_DIR`: renderer project directory (default: repository `renderer/`)
 - `OPENMONTAGE_NODE_EXECUTABLE`: Node executable (default: `node`)
 - `OPENMONTAGE_RENDER_TIMEOUT_SECONDS`: per-render timeout (default: `1800`)
+
+
+## Local Kokoro narration
+
+Install the optional local TTS dependencies from the repository root:
+
+```bash
+python -m pip install -e ".[dev,tts]"
+```
+
+Install the system `espeak-ng` package separately: `sudo apt-get install espeak-ng` on Debian/Ubuntu, `brew install espeak-ng` on macOS, or install the Windows x64 MSI from the [espeak-ng releases](https://github.com/espeak-ng/espeak-ng/releases) and ensure its install directory is on `PATH`. Kokoro downloads its model weights on first use and caches them locally. The worker reuses the loaded pipeline for subsequent jobs in the same process.
+
+To generate narration from the job script, include a `narration` object:
+
+```json
+{
+  "title": "A narrated sample",
+  "script": "This is the narration generated locally by Kokoro.",
+  "profile": "portrait",
+  "narration": {
+    "provider": "kokoro",
+    "lang_code": "a",
+    "voice": "af_heart",
+    "speed": 1.0,
+    "volume": 1.0,
+    "fade_in_frames": 3,
+    "fade_out_frames": 6
+  }
+}
+```
+
+Supported language codes follow Kokoro: `a` (American English), `b` (British English), `e` (Spanish), `f` (French), `h` (Hindi), `i` (Italian), `p` (Brazilian Portuguese), `j` (Japanese), and `z` (Mandarin). The default is American English with voice `af_heart`.
+
+Generated WAV files are stored under `.openmontage/audio/generated/<job-id>.wav` and staged into the renderer for that job. The engine measures the actual WAV duration at 24 kHz and converts it to 30 fps frames. If narration exceeds the initial visual duration, the final text scene is extended to prevent narration from being cut off. This first adapter does not yet provide word-level alignment, subtitles, pronunciation dictionaries, or GPU/device configuration.
+
+Kokoro is an optional dependency: jobs without a `narration` object do not import or load the model. Install `espeak-ng` as a system dependency before requesting narration. Model weights are downloaded on first use; subsequent runs use the local cache.

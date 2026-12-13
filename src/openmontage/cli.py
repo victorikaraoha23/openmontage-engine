@@ -8,6 +8,7 @@ import uvicorn
 from openmontage.config import Settings
 from openmontage.renderer import RemotionRenderer
 from openmontage.store import JobStore
+from openmontage.tts import KokoroTTSProvider
 from openmontage.worker import LocalWorker, run_worker
 
 
@@ -34,7 +35,7 @@ def main() -> None:
             node_executable=settings.node_executable,
             timeout_seconds=settings.render_timeout_seconds,
         )
-        run_worker(LocalWorker(store, settings.artifacts_dir, renderer))
+        run_worker(LocalWorker(store, settings.artifacts_dir, renderer, KokoroTTSProvider()))
     elif args.command == "api":
         uvicorn.run("openmontage.api:app", host=args.host, port=args.port, reload=False)
 
