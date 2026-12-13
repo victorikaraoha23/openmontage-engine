@@ -287,7 +287,7 @@ def build_video_props_from_plan(
             scenes.append({
                 **common,
                 "type": "line-art",
-                "title": scene.visual_description,
+                "title": scene.narration,
                 "gait": "walk",
             })
         elif scene.visual_system == "character":
@@ -297,7 +297,7 @@ def build_video_props_from_plan(
                 "character": "line-figure",
                 "action": scene.character_action,
                 "expression": scene.character_expression or "neutral",
-                "title": scene.visual_description,
+                "title": scene.narration,
             })
         else:
             raise RenderError(
