@@ -65,7 +65,7 @@ Audio is mixed by Remotion on the same frame-based timeline as the visuals. Supp
 - `music`: background music
 - `sfx`: sound effects
 
-Each track declares a local asset reference, start frame, duration in frames, volume (0–1), optional looping, and fade-in/fade-out frame counts. Audio does not determine scene timing: the video scene durations define the master timeline, and tracks must fit inside it. The renderer rejects tracks that extend beyond the video.
+Each track declares a local asset reference, start frame, duration in frames, volume (0–1), optional looping, and fade-in/fade-out frame counts. Audio does not determine scene timing: the video scene durations define the master timeline, and tracks must fit inside it. The renderer rejects tracks that extend beyond the video. If a job does not provide a `music` track, the worker automatically adds the bundled OpenMontage placeholder loop at low volume. Provide your own `music` track to replace it; narration and SFX remain independent tracks. The bundled loop is a technical default, not a production soundtrack.
 
 For local API jobs, place source audio files under `.openmontage/audio/` (or the configured data directory's `audio/` folder). The API's `audio_tracks` entries reference paths relative to that directory; absolute paths, parent-directory traversal, and unsupported extensions are rejected. The worker stages each job's files into a job-specific Remotion public directory and removes the staged copies after rendering.
 
