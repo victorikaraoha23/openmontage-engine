@@ -38,20 +38,50 @@ Available compositions:
 - The line-art drawing primitives output SVG path data. React renders the paths declaratively, so arbitrary frames can be rendered in parallel.
 - The walking character is adapted from [JDhruv14/line-art-animation](https://github.com/JDhruv14/line-art-animation). Its MIT license is retained at `src/line-art/UPSTREAM-LICENSE`. The upstream DOM animation loop and plugin/MCP packaging are intentionally not imported.
 
-Supported line-art scene props:
+## Audio timeline
+
+Audio is mixed by Remotion on the same frame-based timeline as the visuals. Supported track kinds are:
+
+- `narration`: spoken voice track
+- `music`: background music
+- `sfx`: sound effects
+
+Each track declares a local asset reference, start frame, duration in frames, volume (0–1), optional looping, and fade-in/fade-out frame counts. Audio does not determine scene timing: the video scene durations define the master timeline, and tracks must fit inside it. The renderer rejects tracks that extend beyond the video.
+
+For local API jobs, place source audio files under `.openmontage/audio/` (or the configured data directory's `audio/` folder). The API's `audio_tracks` entries reference paths relative to that directory; absolute paths, parent-directory traversal, and unsupported extensions are rejected. The worker stages each job's files into a job-specific Remotion public directory and removes the staged copies after rendering.
+
+Example job payload:
 
 ```json
 {
-  "id": "walker",
-  "type": "line-art",
-  "durationInFrames": 300,
-  "title": "A character in motion",
-  "gait": "walk",
-  "accent": "#b34d3c"
+  "title": "A sample video",
+  "script": "First sentence. Second sentence.",
+  "profile": "portrait",
+  "audio_tracks": [
+    {
+      "kind": "narration",
+      "asset": "voiceover/narration.wav",
+      "start_frame": 0,
+      "duration_in_frames": 390,
+      "volume": 1.0,
+      "fade_in_frames": 3,
+      "fade_out_frames": 6
+    },
+    {
+      "kind": "music",
+      "asset": "music/ambient.mp3",
+      "start_frame": 0,
+      "duration_in_frames": 390,
+      "volume": 0.18,
+      "loop": true,
+      "fade_in_frames": 15,
+      "fade_out_frames": 24
+    }
+  ]
 }
 ```
 
-Gait options: `walk`, `shuffle`, `run`. Character motion is calculated from Remotion's frame and fps; never add requestAnimationFrame or performance.now() to renderer code.
+At 30 fps, 30 frames equal one second. Set the narration duration from the measured audio duration or a forced-alignment result; do not estimate speech timing from word count. The current contract accepts timing metadata but does not generate speech or perform forced alignment. A provider-neutral TTS adapter is a subsequent implementation slice.
 
 ## Python worker integration
 
@@ -71,7 +101,7 @@ curl -X POST http://127.0.0.1:8000/v1/jobs \
   -d '{"title":"A sample video","script":"First sentence. Second sentence.","profile":"portrait"}'
 ```
 
-The worker currently generates title and text scenes from script sentences. Line-art scenes are renderer-level capabilities and are not yet exposed through the Python job contract. That integration should be a separate, explicit contract change rather than silently expanding the API.
+The worker currently generates title and text scenes from script sentences. Line-art scenes are renderer-level capabilities and are not yet exposed through the Python job contract. Audio tracks are accepted as local asset references; audio generation and forced alignment are not yet integrated.
 
 The worker stores the resulting MP4 at `.openmontage/artifacts/<job-id>/video.mp4`. Poll `GET /v1/jobs/<job-id>` for status and the relative `artifact_path`. The API binds to localhost by default; do not expose it publicly without authentication and deployment hardening.
 
