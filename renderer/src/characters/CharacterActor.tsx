@@ -23,11 +23,11 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const seconds = frame / fps;
-  const cycle = (frame % Math.max(1, Math.round(fps * 1.2))) / (fps * 1.2);
   const wave = Math.sin(seconds * Math.PI * 3);
   const idleBob = Math.sin(seconds * Math.PI * 2) * 2;
   const isMoving = action === "walk" || action === "run";
-  const motion = isMoving ? gait({ kind: action }).pose(seconds / gait({ kind: action }).period) : null;
+  const gaitModel = isMoving ? gait({ kind: action === "run" ? "run" : "walk" }) : null;
+  const motion = gaitModel ? gaitModel.pose(seconds / gaitModel.period) : null;
   const bob = motion ? motion.bob * 1.4 : idleBob;
   const stride = motion ? (motion.feet[0].ankle[0] - motion.feet[1].ankle[0]) / 16 : wave;
   const leftLeg = isMoving ? clamp(stride * 18, -24, 24) : action === "idle" ? 0 : wave * 3;
