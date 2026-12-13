@@ -48,12 +48,15 @@ class LocalWorker:
                 profile=request["profile"],
                 audio_tracks=request.get("audio_tracks", []),
             )
-            audio_tracks, staged_audio_dir = stage_audio_assets(
-                props["audioTracks"],
-                self.artifacts_dir.parent / "audio",
-                self.renderer.renderer_dir / "public",
-                job_id,
-            )
+            if props["audioTracks"]:
+                audio_tracks, staged_audio_dir = stage_audio_assets(
+                    props["audioTracks"],
+                    self.artifacts_dir.parent / "audio",
+                    self.renderer.renderer_dir / "public",
+                    job_id,
+                )
+            else:
+                audio_tracks = []
             props["audioTracks"] = audio_tracks
             self.renderer.render(
                 props=props,
