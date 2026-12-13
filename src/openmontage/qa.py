@@ -63,6 +63,49 @@ def probe_media(
         raise RenderQAError("FFprobe returned invalid metadata.") from exc
 
 
+def decode_integrity_errors(
+    video_path: Path,
+    ffmpeg_executable: str = "ffmpeg",
+) -> list[str]:
+    """Decode the full file and report stream corruption that metadata probing misses."""
+    executable = shutil.which(ffmpeg_executable)
+    if executable is None:
+        raise RenderQAError(
+            "FFmpeg is required for render QA. Install FFmpeg and ensure ffmpeg is on PATH."
+        )
+
+    command = [
+        executable,
+        "-v",
+        "error",
+        "-xerror",
+        "-i",
+        str(video_path.resolve()),
+        "-map",
+        "0",
+        "-f",
+        "null",
+        "-",
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=300,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RenderQAError(f"Unable to decode-check rendered media: {exc}") from exc
+
+    detail = result.stderr.strip()
+    if result.returncode == 0 and not detail:
+        return []
+    lines = [line for line in detail.splitlines() if line.strip()][:5]
+    reason = "; ".join(lines) if lines else f"ffmpeg exited with code {result.returncode}"
+    return [f"Decode check failed: {reason}"]
+
+
 def validate_render(
     video_path: Path,
     profile: str,
@@ -75,11 +118,12 @@ def validate_render(
         raise RenderQAError("Rendered video is missing or empty.")
 
     metadata = probe_media(video_path, ffprobe_executable)
+    errors: list[str] = []
+    errors.extend(decode_integrity_errors(video_path))
     streams = metadata.get("streams", [])
     format_info = metadata.get("format", {})
     video_streams = [stream for stream in streams if stream.get("codec_type") == "video"]
     audio_streams = [stream for stream in streams if stream.get("codec_type") == "audio"]
-    errors: list[str] = []
 
     if not video_streams:
         errors.append("No video stream was found.")
@@ -121,6 +165,8 @@ def validate_render(
 
     if audio_expected and not audio_streams:
         errors.append("Audio was requested but the rendered video has no audio stream.")
+    if not audio_expected and audio_streams:
+        errors.append("No audio was requested but the rendered video has an audio stream.")
 
     report = {
         "passed": not errors,

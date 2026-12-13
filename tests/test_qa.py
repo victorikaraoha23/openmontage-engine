@@ -24,6 +24,9 @@ def valid_metadata(**overrides):
 
 def mock_probe(monkeypatch, metadata):
     monkeypatch.setattr("openmontage.qa.probe_media", lambda *_args, **_kwargs: metadata)
+    monkeypatch.setattr(
+        "openmontage.qa.decode_integrity_errors", lambda *_args, **_kwargs: []
+    )
 
 
 def test_validate_render_accepts_expected_mp4(tmp_path, monkeypatch):
@@ -83,6 +86,28 @@ def test_validate_render_requires_audio_when_narration_was_requested(tmp_path, m
 
     with pytest.raises(RenderQAError, match="no audio stream"):
         validate_render(output, "portrait", 390, audio_expected=True)
+
+
+def test_validate_render_rejects_audio_when_none_was_requested(tmp_path, monkeypatch):
+    output = tmp_path / "video.mp4"
+    output.write_bytes(b"mp4")
+    mock_probe(monkeypatch, valid_metadata(audio=True))
+
+    with pytest.raises(RenderQAError, match="has an audio stream"):
+        validate_render(output, "portrait", 390, audio_expected=False)
+
+
+def test_validate_render_rejects_decode_corruption(tmp_path, monkeypatch):
+    output = tmp_path / "video.mp4"
+    output.write_bytes(b"mp4")
+    mock_probe(monkeypatch, valid_metadata(audio=False))
+    monkeypatch.setattr(
+        "openmontage.qa.decode_integrity_errors",
+        lambda *_args, **_kwargs: ["Decode check failed: Invalid data found."],
+    )
+
+    with pytest.raises(RenderQAError, match="Decode check failed"):
+        validate_render(output, "portrait", 390, audio_expected=False)
 
 
 def test_probe_media_reports_missing_ffprobe(monkeypatch, tmp_path):
