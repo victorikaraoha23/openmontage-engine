@@ -99,8 +99,8 @@ def test_stage_audio_assets_copies_to_job_scoped_public_directory(tmp_path):
         "job-123",
     )
 
-    assert stage_dir == public_dir / ".openmontage-audio" / "job-123"
-    assert staged[0]["src"] == ".openmontage-audio/job-123/track-00.wav"
+    assert stage_dir == public_dir / "openmontage-audio" / "job-123"
+    assert staged[0]["src"] == "openmontage-audio/job-123/track-00.wav"
     assert (stage_dir / "track-00.wav").read_bytes() == b"test-audio"
 
 
