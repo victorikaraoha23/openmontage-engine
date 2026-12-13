@@ -42,3 +42,8 @@ a `qa-report.json` beside `video.mp4`.
 Install FFmpeg and ensure both `ffmpeg` and `ffprobe` are available on PATH.
 Creative quality (story clarity, visual appeal, pacing, factual accuracy) is not
 certified by these deterministic checks and remains a separate review step.
+
+
+## Production planning
+
+The optional planning module converts scripts into validated, renderer-aware storyboards. Its deterministic baseline provider is suitable for local tests; LLM providers can be added behind the same interface without making a model vendor a core dependency. See [Phase 9 planning](docs/development/phase-9-planning.md).
