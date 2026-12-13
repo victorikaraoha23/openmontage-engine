@@ -137,7 +137,8 @@ def test_build_video_props_from_plan_maps_supported_scene_systems():
         "character",
     ]
     assert props["scenes"][0]["text"] == "A clear opening."
-    assert props["scenes"][1]["title"] == "A hand-drawn figure walking."
+    assert props["scenes"][1]["title"] == "The character moves."
+    assert props["scenes"][2]["title"] == "The character explains."
     assert props["scenes"][2]["action"] == "point"
     assert props["scenes"][2]["expression"] == "happy"
     assert sum(scene["durationInFrames"] for scene in props["scenes"]) == 180
