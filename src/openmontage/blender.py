@@ -63,7 +63,7 @@ class BlenderRenderer:
         output_dir = output_dir.resolve()
         output_dir.mkdir(parents=True, exist_ok=True)
         prefix = output_dir / "frame_"
-        script = Path(__file__).resolve().parents[2] / "scripts" / "blender" / "render_sequence.py"
+        script = Path(__file__).resolve().parent / "blender_scripts" / "render_sequence.py"
         if not script.is_file():
             raise BlenderRenderError(f"Bundled Blender script is missing: {script}")
 
@@ -74,7 +74,7 @@ class BlenderRenderer:
             "--width", str(width), "--height", str(height),
             "--transparent", "true" if transparent else "false",
         ]
-        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + self.timeout_seconds
         try:
             while process.poll() is None:
@@ -87,14 +87,11 @@ class BlenderRenderer:
                         f"Blender render exceeded {self.timeout_seconds} seconds."
                     )
                 time.sleep(self.poll_interval)
-            output = process.stdout.read().decode("utf-8", errors="replace") if process.stdout else ""
             if process.returncode != 0:
                 raise BlenderRenderError(
-                    f"Blender exited with code {process.returncode}.\n{output[-4000:]}"
+                    f"Blender exited with code {process.returncode}; inspect Blender's console output."
                 )
         finally:
-            if process.stdout:
-                process.stdout.close()
 
         frames = [output_dir / f"frame_{frame:04d}.png" for frame in range(frame_start, frame_end + 1)]
         missing = [path.name for path in frames if not path.is_file() or path.stat().st_size == 0]
