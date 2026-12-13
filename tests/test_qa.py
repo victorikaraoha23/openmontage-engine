@@ -31,7 +31,7 @@ def test_validate_render_accepts_expected_mp4(tmp_path, monkeypatch):
     output.write_bytes(b"mp4")
     mock_probe(monkeypatch, valid_metadata())
 
-    report = validate_render(output, "portrait", 390, narration_expected=True)
+    report = validate_render(output, "portrait", 390, audio_expected=True)
 
     assert report["passed"] is True
     assert report["video"]["codec"] == "h264"
@@ -73,7 +73,7 @@ def test_validate_render_rejects_invalid_video_metadata(
     mock_probe(monkeypatch, metadata)
 
     with pytest.raises(RenderQAError, match=expected_error):
-        validate_render(output, "portrait", 390, narration_expected=False)
+        validate_render(output, "portrait", 390, audio_expected=False)
 
 
 def test_validate_render_requires_audio_when_narration_was_requested(tmp_path, monkeypatch):
@@ -82,7 +82,7 @@ def test_validate_render_requires_audio_when_narration_was_requested(tmp_path, m
     mock_probe(monkeypatch, valid_metadata(audio=False))
 
     with pytest.raises(RenderQAError, match="no audio stream"):
-        validate_render(output, "portrait", 390, narration_expected=True)
+        validate_render(output, "portrait", 390, audio_expected=True)
 
 
 def test_probe_media_reports_missing_ffprobe(monkeypatch, tmp_path):
