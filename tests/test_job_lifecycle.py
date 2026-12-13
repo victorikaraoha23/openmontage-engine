@@ -207,3 +207,29 @@ def test_cancellation_wins_if_tts_fails_after_cancel_request(tmp_path):
     result = client.get(f"/v1/jobs/{job_id}").json()
     assert result["status"] == "cancelled"
     assert result["error"] is None
+
+
+def test_worker_removes_partial_video_when_renderer_fails(tmp_path):
+    class PartialRenderer:
+        def render(self, props, output_path, is_cancelled):
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_bytes(b"partial-mp4")
+            raise RuntimeError("encoding failed")
+
+    database_path = tmp_path / "engine.sqlite3"
+    client = TestClient(create_app(database_path))
+    created = client.post(
+        "/v1/jobs",
+        json={"title": "Partial render", "script": "A sentence."},
+    ).json()
+    output_path = tmp_path / "artifacts" / created["id"] / "video.mp4"
+
+    worker = LocalWorker(
+        JobStore(database_path), tmp_path / "artifacts", PartialRenderer()
+    )
+    assert worker.process_once() is True
+
+    result = client.get(f"/v1/jobs/{created['id']}").json()
+    assert result["status"] == "failed"
+    assert not output_path.exists()
+    assert not output_path.with_name("qa-report.json").exists()
