@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import type { SceneSpec } from "./contracts";
+import type { BlenderSequenceSceneSpec, SceneSpec } from "./contracts";
 import { CharacterActor } from "./characters";
 import { LineArtWalker } from "./line-art/LineArtWalker";
 
@@ -67,25 +67,29 @@ const MotionSceneFrame: React.FC<MotionSceneFrameProps> = ({
   );
 };
 
+type BlenderSequenceProps = { scene: BlenderSequenceSceneSpec };
+
+const BlenderSequenceScene: React.FC<BlenderSequenceProps> = ({ scene }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const offset = Math.min(
+    scene.frameCount - 1,
+    Math.floor((frame * scene.sourceFps) / fps),
+  );
+  const sourceFrame = scene.frameStart + offset;
+  const assetPath = scene.srcPattern.replace(
+    "{frame}",
+    String(sourceFrame).padStart(4, "0"),
+  );
+  return (
+    <AbsoluteFill>
+      <Img src={staticFile(assetPath)} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+    </AbsoluteFill>
+  );
+};
+
 export const SceneRenderer: React.FC<SceneProps> = ({ scene, portrait }) => {
-  if (scene.type === "blender-sequence") {
-    const frame = useCurrentFrame();
-    const { fps } = useVideoConfig();
-    const offset = Math.min(
-      scene.frameCount - 1,
-      Math.floor((frame * scene.sourceFps) / fps),
-    );
-    const sourceFrame = scene.frameStart + offset;
-    const assetPath = scene.srcPattern.replace(
-      "{frame}",
-      String(sourceFrame).padStart(4, "0"),
-    );
-    return (
-      <AbsoluteFill>
-        <Img src={staticFile(assetPath)} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
-      </AbsoluteFill>
-    );
-  }
+  if (scene.type === "blender-sequence") return <BlenderSequenceScene scene={scene} />;
   if (scene.type === "title") return <MotionSceneFrame durationInFrames={scene.durationInFrames} headline={scene.title} body={scene.subtitle} portrait={portrait} headlineFontSize={portrait ? 92 : 104} />;
   if (scene.type === "line-art") return <LineArtWalker durationInFrames={scene.durationInFrames} title={scene.title} gaitKind={scene.gait} accent={scene.accent} />;
   if (scene.type === "character") {
