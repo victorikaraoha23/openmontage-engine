@@ -103,7 +103,7 @@ def stage_audio_assets(
         return [], None
 
     source_root = assets_dir.resolve()
-    stage_dir = renderer_public_dir / ".openmontage-audio" / job_id
+    stage_dir = renderer_public_dir / "openmontage-audio" / job_id
     staged: list[dict[str, Any]] = []
 
     try:
@@ -122,7 +122,7 @@ def stage_audio_assets(
             staged.append(
                 {
                     **track,
-                    "src": f".openmontage-audio/{job_id}/{destination_name}",
+                    "src": f"openmontage-audio/{job_id}/{destination_name}",
                 }
             )
         return staged, stage_dir
