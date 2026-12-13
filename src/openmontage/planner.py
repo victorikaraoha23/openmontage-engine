@@ -181,9 +181,9 @@ class ProductionPlanner:
         planned_script = _normalize_script(" ".join(scene.narration for scene in plan.scenes))
         source_script = _normalize_script(script)
         if planned_script != source_script:
-            raise ValueError(\n                "Storyboard narration must preserve the complete source script in order."\n            )
+            raise ValueError("Storyboard narration must preserve the full script in order.")
         if plan.title != title or plan.profile != profile:
-            raise ValueError(\n                "Provider output must preserve the requested title and render profile."\n            )
+            raise ValueError("Provider output must preserve the requested title and profile.")
         expected_frames = target_duration_seconds * FPS
         if plan.target_duration_frames != expected_frames:
             raise ValueError("Provider output must preserve the requested target duration.")
