@@ -1,0 +1,151 @@
+"""Tests for validated AI production planning and storyboard generation."""
+
+import pytest
+from pydantic import ValidationError
+
+from openmontage.planner import (
+    ProductionPlan,
+    ProductionPlanner,
+    RuleBasedPlanningProvider,
+    ScenePlan,
+)
+
+
+def test_rule_based_planner_creates_complete_timed_storyboard() -> None:
+    script = "First idea. Second idea has more words."
+    plan = ProductionPlanner().create_plan(
+        title="Test video",
+        script=script,
+        target_duration_seconds=10,
+    )
+
+    assert plan.title == "Test video"
+    assert plan.profile == "portrait"
+    assert len(plan.scenes) == 2
+    assert sum(scene.duration_in_frames for scene in plan.scenes) == 300
+    assert " ".join(scene.narration for scene in plan.scenes) == script
+    assert all(scene.visual_system == "text" for scene in plan.scenes)
+
+
+def test_planner_caps_scene_count_without_losing_script() -> None:
+    script = " ".join(f"Sentence {index}." for index in range(15))
+    plan = ProductionPlanner().create_plan(
+        title="Many scenes",
+        script=script,
+        target_duration_seconds=30,
+    )
+
+    assert len(plan.scenes) == 12
+    assert " ".join(scene.narration for scene in plan.scenes) == script
+
+
+def test_duplicate_scene_ids_are_rejected() -> None:
+    scene = {
+        "id": "same",
+        "narration": "A sentence.",
+        "duration_in_frames": 150,
+        "visual_system": "text",
+        "visual_description": "Show the sentence.",
+    }
+    with pytest.raises(ValidationError, match="unique"):
+        ProductionPlan(
+            title="Duplicate",
+            profile="portrait",
+            target_duration_frames=300,
+            scenes=[scene, scene],
+        )
+
+
+def test_unsupported_animation_system_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        ScenePlan(
+            id="scene-1",
+            narration="A sentence.",
+            duration_in_frames=90,
+            visual_system="arbitrary-code",  # type: ignore[arg-type]
+            visual_description="Do something.",
+        )
+
+
+def test_character_scene_requires_supported_action() -> None:
+    with pytest.raises(ValidationError, match="character_action"):
+        ScenePlan(
+            id="scene-1",
+            narration="A sentence.",
+            duration_in_frames=90,
+            visual_system="character",
+            visual_description="A character gestures.",
+        )
+
+
+def test_blender_asset_pattern_must_be_safe() -> None:
+    with pytest.raises(ValidationError, match="safe relative"):
+        ScenePlan(
+            id="scene-1",
+            narration="A sentence.",
+            duration_in_frames=90,
+            visual_system="blender-sequence",
+            visual_description="A 3D sequence.",
+            blender_asset_pattern="../frames/{frame}.png",
+        )
+
+
+def test_provider_cannot_omit_or_reorder_script_content() -> None:
+    class InvalidProvider:
+        def create_plan(self, **kwargs: object) -> dict[str, object]:
+            return {
+                "title": kwargs["title"],
+                "profile": kwargs["profile"],
+                "target_duration_frames": 300,
+                "scenes": [
+                    {
+                        "id": "scene-1",
+                        "narration": "Only the second sentence.",
+                        "duration_in_frames": 300,
+                        "visual_system": "text",
+                        "visual_description": "Show the second sentence.",
+                    }
+                ],
+            }
+
+    with pytest.raises(ValueError, match="complete source script"):
+        ProductionPlanner(InvalidProvider()).create_plan(
+            title="Coverage",
+            script="First sentence. Only the second sentence.",
+            target_duration_seconds=10,
+        )
+
+
+def test_target_duration_too_short_is_rejected() -> None:
+    with pytest.raises(ValueError, match="too short"):
+        ProductionPlanner(RuleBasedPlanningProvider()).create_plan(
+            title="Short",
+            script="One. Two. Three.",
+            target_duration_seconds=2,
+        )
+
+
+def test_provider_must_preserve_requested_duration() -> None:
+    class WrongDurationProvider:
+        def create_plan(self, **kwargs: object) -> dict[str, object]:
+            return {
+                "title": kwargs["title"],
+                "profile": kwargs["profile"],
+                "target_duration_frames": 90,
+                "scenes": [
+                    {
+                        "id": "scene-1",
+                        "narration": kwargs["script"],
+                        "duration_in_frames": 90,
+                        "visual_system": "text",
+                        "visual_description": "Show the script.",
+                    }
+                ],
+            }
+
+    with pytest.raises(ValueError, match="target duration"):
+        ProductionPlanner(WrongDurationProvider()).create_plan(
+            title="Duration",
+            script="One sentence.",
+            target_duration_seconds=10,
+        )
