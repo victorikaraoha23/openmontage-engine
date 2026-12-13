@@ -53,7 +53,10 @@ def probe_media(
         raise RenderQAError(f"Unable to inspect rendered media: {exc}") from exc
 
     if result.returncode != 0:
-        raise RenderQAError(f"FFprobe could not inspect the rendered video: {result.stderr[-2000:]}")
+        detail = result.stderr[-2000:]
+        raise RenderQAError(
+            f"FFprobe could not inspect the rendered video: {detail}"
+        )
     try:
         return json.loads(result.stdout)
     except json.JSONDecodeError as exc:
