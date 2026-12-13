@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-from openmontage.blender import BlenderRenderError, BlenderRenderer
+from openmontage.blender import BlenderRenderer, BlenderRenderError
 
 
 def test_rejects_missing_blend_file(tmp_path: Path) -> None:
