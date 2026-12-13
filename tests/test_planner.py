@@ -25,7 +25,8 @@ def test_rule_based_planner_creates_complete_timed_storyboard() -> None:
     assert sum(scene.duration_in_frames for scene in plan.scenes) == 300
     assert " ".join(scene.narration for scene in plan.scenes) == script
     assert plan.scenes[0].visual_system == "line-art"
-    assert plan.scenes[1].visual_system == "text"
+    assert plan.scenes[1].visual_system == "lottie"
+    assert plan.scenes[1].lottie_icon == "zap"
 
 
 def test_rule_based_planner_selects_visual_systems_deterministically() -> None:
@@ -225,4 +226,60 @@ def test_scene_plan_rejects_partial_environment() -> None:
             visual_system="text",
             visual_description="Show it.",
             environment_setting="city",
+        )
+
+
+def test_rule_based_planner_selects_lottie_icons_from_keywords() -> None:
+    script = (
+        "The story begins tonight. "
+        "Every idea starts with a spark of energy. "
+        "Money drives every spending decision. "
+        "One warning can save you from danger. "
+        "The secret stays hidden behind a lock. "
+        "Growth comes when you keep learning."
+    )
+    plan = ProductionPlanner().create_plan(
+        title="Icon test",
+        script=script,
+        target_duration_seconds=30,
+    )
+
+    icons = [scene.lottie_icon for scene in plan.scenes]
+    assert icons[0] is None
+    assert icons[1] == "zap"
+    assert icons[2] == "dollarSign"
+    assert icons[3] == "alertTriangle"
+    assert icons[4] == "lock"
+    assert [scene.visual_system for scene in plan.scenes[1:]] == [
+        "lottie", "lottie", "lottie", "lottie", "lottie",
+    ]
+    assert plan.scenes[1].visual_description.startswith("Motion-graphic icon")
+
+
+def test_lottie_scene_requires_known_icon() -> None:
+    with pytest.raises(ValidationError, match="require lottie_icon"):
+        ScenePlan(
+            id="scene-01",
+            narration="A sentence.",
+            duration_in_frames=60,
+            visual_system="lottie",
+            visual_description="Show an icon.",
+        )
+    with pytest.raises(ValidationError, match="Unknown lottie icon"):
+        ScenePlan(
+            id="scene-01",
+            narration="A sentence.",
+            duration_in_frames=60,
+            visual_system="lottie",
+            visual_description="Show an icon.",
+            lottie_icon="not-an-icon",
+        )
+    with pytest.raises(ValidationError, match="only valid for lottie"):
+        ScenePlan(
+            id="scene-01",
+            narration="A sentence.",
+            duration_in_frames=60,
+            visual_system="text",
+            visual_description="Show it.",
+            lottie_icon="clock",
         )

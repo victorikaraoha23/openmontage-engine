@@ -6,13 +6,48 @@ import { CharacterActor } from "./characters";
 import { LineArtWalker } from "./line-art/LineArtWalker";
 import { ENVIRONMENT_GROUND_FRACTIONS, EnvironmentLayer } from "./environments/InkEnvironment";
 import { environmentPalette } from "./environments/palettes";
+import { LottieIconScene } from "./lottie/LottieIconScene";
 
 type SceneProps = { scene: SceneSpec; portrait: boolean };
 
 const GROUND_BY_TYPE: Record<string, number> = {
   "line-art": ENVIRONMENT_GROUND_FRACTIONS.lineArt,
   character: ENVIRONMENT_GROUND_FRACTIONS.character,
+  lottie: ENVIRONMENT_GROUND_FRACTIONS.lineArt,
   text: ENVIRONMENT_GROUND_FRACTIONS.text,
+};
+
+const CinematicOverlay: React.FC<{ children: React.ReactNode; durationInFrames: number }> = ({
+  children,
+  durationInFrames,
+}) => {
+  const frame = useCurrentFrame();
+  const drift = interpolate(frame, [0, durationInFrames], [1.0, 1.045], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  return (
+    <AbsoluteFill style={{ overflow: "hidden" }}>
+      <AbsoluteFill style={{ transform: `scale(${drift})`, transformOrigin: "50% 55%" }}>{children}</AbsoluteFill>
+      <AbsoluteFill
+        style={{
+          background:
+            "radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(0,0,0,0.16) 100%)",
+          pointerEvents: "none",
+        }}
+      />
+      <AbsoluteFill
+        style={{
+          backgroundImage:
+            "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E\")",
+          backgroundRepeat: "repeat",
+          opacity: 0.05,
+          mixBlendMode: "multiply",
+          pointerEvents: "none",
+        }}
+      />
+    </AbsoluteFill>
+  );
 };
 
 type MotionSceneFrameProps = {
@@ -112,6 +147,7 @@ export const SceneRenderer: React.FC<SceneProps> = ({ scene, portrait }) => {
   const sceneNode = (() => {
     if (scene.type === "title") return <MotionSceneFrame durationInFrames={scene.durationInFrames} headline={scene.title} body={scene.subtitle} portrait={portrait} headlineFontSize={portrait ? 92 : 104} />;
     if (scene.type === "line-art") return <LineArtWalker durationInFrames={scene.durationInFrames} title={scene.title} gaitKind={scene.gait} accent={scene.accent} environment={environment} />;
+    if (scene.type === "lottie") return <LottieIconScene durationInFrames={scene.durationInFrames} icon={scene.icon} title={scene.title} environment={environment} />;
     if (scene.type === "character") {
       return (
         <CharacterActor
@@ -127,11 +163,15 @@ export const SceneRenderer: React.FC<SceneProps> = ({ scene, portrait }) => {
     return <MotionSceneFrame durationInFrames={scene.durationInFrames} headline={scene.text} portrait={portrait} headlineFontSize={portrait ? 62 : 68} environment={environment} />;
   })();
 
-  if (!environment || groundFraction === undefined) return sceneNode;
+  if (!environment || groundFraction === undefined) {
+    return (
+      <CinematicOverlay durationInFrames={scene.durationInFrames}>{sceneNode}</CinematicOverlay>
+    );
+  }
   return (
-    <>
+    <CinematicOverlay durationInFrames={scene.durationInFrames}>
       <EnvironmentLayer spec={environment} groundYFraction={groundFraction} frame={frame} fps={fps} />
       {sceneNode}
-    </>
+    </CinematicOverlay>
   );
 };

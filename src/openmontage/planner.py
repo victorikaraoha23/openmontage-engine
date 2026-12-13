@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from openmontage.contracts import RenderProfile
 
-AnimationSystem = Literal["text", "line-art", "character", "blender-sequence"]
+AnimationSystem = Literal["text", "line-art", "character", "lottie", "blender-sequence"]
 CharacterAction = Literal["idle", "walk", "run", "wave", "point", "think"]
 CharacterExpression = Literal["neutral", "happy", "surprised"]
 EnvironmentSetting = Literal["room", "city", "nature", "sky", "space"]
@@ -16,6 +16,15 @@ EnvironmentTime = Literal["day", "dusk", "night"]
 MAX_SCENES = 12
 FPS = 30
 MAX_DURATION_FRAMES = 108_000
+
+LOTTIE_ICONS = frozenset({
+    "activity", "alertTriangle", "arrowRight", "bookOpen", "bookmark", "camera",
+    "clock", "cloud", "dollarSign", "download2", "globe", "heart2", "infinity",
+    "loading", "lock", "mapPin", "messageCircle", "microphone2", "moon", "music",
+    "notification", "playPause", "searchToX", "settings2", "star", "sun", "target",
+    "trendingDown", "trendingUp", "trash2", "umbrella", "user", "visibility",
+    "volume", "wind", "zap",
+})
 
 
 class ScenePlan(BaseModel):
@@ -30,6 +39,7 @@ class ScenePlan(BaseModel):
     visual_description: str = Field(min_length=1, max_length=1_000)
     character_action: CharacterAction | None = None
     character_expression: CharacterExpression | None = None
+    lottie_icon: str | None = Field(default=None, max_length=40)
     environment_setting: EnvironmentSetting | None = None
     environment_time: EnvironmentTime | None = None
     blender_asset_pattern: str | None = Field(default=None, max_length=240)
@@ -41,6 +51,14 @@ class ScenePlan(BaseModel):
                 raise ValueError("Character scenes require character_action.")
         elif self.character_action is not None or self.character_expression is not None:
             raise ValueError("Character action and expression are only valid for character scenes.")
+
+        if self.visual_system == "lottie":
+            if self.lottie_icon is None:
+                raise ValueError("Lottie scenes require lottie_icon.")
+            if self.lottie_icon not in LOTTIE_ICONS:
+                raise ValueError(f"Unknown lottie icon: {self.lottie_icon!r}.")
+        elif self.lottie_icon is not None:
+            raise ValueError("lottie_icon is only valid for lottie scenes.")
 
         if (self.environment_setting is None) != (self.environment_time is None):
             raise ValueError("Environment setting and time must be provided together.")
@@ -168,6 +186,120 @@ _DAY_WORDS = frozenset({
     "sunshine",
 })
 
+_LOTTIE_KEYWORDS: list[tuple[frozenset[str], str]] = [
+    (frozenset({
+        "time", "clock", "hour", "hours", "minute", "minutes", "wait",
+        "waiting", "patience", "deadline", "schedule", "late",
+    }), "clock"),
+    (frozenset({
+        "grow", "grows", "growing", "growth", "increase", "increases",
+        "rise", "rises", "rising", "improve", "improves", "improving",
+        "better", "success", "succeed", "win", "wins", "progress",
+    }), "trendingUp"),
+    (frozenset({
+        "fall", "falls", "falling", "decline", "declines", "decrease",
+        "worse", "worsens", "down", "lose", "loses", "losing", "drop",
+        "drops", "fail", "fails", "failure",
+    }), "trendingDown"),
+    (frozenset({
+        "money", "cost", "costs", "price", "prices", "pay", "paying",
+        "buy", "buying", "dollar", "dollars", "cash", "spend", "spending",
+    }), "dollarSign"),
+    (frozenset({
+        "love", "loved", "loving", "heart", "hearts", "care", "caring",
+        "kind", "kindness", "compassion",
+    }), "heart2"),
+    (frozenset({
+        "idea", "ideas", "spark", "sparks", "energy", "power", "lightning",
+        "electric", "insight", "inspiration", "eureka",
+    }), "zap"),
+    (frozenset({
+        "warning", "warn", "risk", "risks", "risky", "danger", "dangerous",
+        "careful", "mistake", "mistakes", "wrong", "problem", "problems",
+        "trouble", "crisis",
+    }), "alertTriangle"),
+    (frozenset({
+        "secret", "secrets", "hidden", "lock", "locked", "private",
+        "password", "protect", "protected", "safety", "safe", "secure",
+    }), "lock"),
+    (frozenset({
+        "message", "messages", "talk", "talking", "speak", "speaks",
+        "speaking", "say", "says", "said", "words", "tell", "telling",
+        "conversation", "voice",
+    }), "messageCircle"),
+    (frozenset({
+        "music", "song", "songs", "melody", "rhythm", "sound", "sounds",
+        "harmony", "tune",
+    }), "music"),
+    (frozenset({
+        "goal", "goals", "target", "targets", "aim", "aims", "achieve",
+        "achievement", "achieving", "ambition", "ambitious", "purpose",
+        "mission",
+    }), "target"),
+    (frozenset({
+        "map", "direction", "directions", "navigate", "location", "place",
+        "places", "destination", "journey's", "arrive", "arrives",
+    }), "mapPin"),
+    (frozenset({
+        "world", "global", "earth", "everyone", "people", "society",
+        "culture", "humanity", "population",
+    }), "globe"),
+    (frozenset({
+        "book", "books", "learn", "learning", "learned", "read", "reading",
+        "knowledge", "study", "studying", "wisdom", "lesson", "lessons",
+    }), "bookOpen"),
+    (frozenset({
+        "loop", "loops", "endless", "infinite", "forever", "cycle",
+        "cycles", "repeat", "repeating", "constant", "relentless",
+    }), "infinity"),
+    (frozenset({
+        "delete", "deleting", "trash", "discard", "remove", "removing",
+        "clutter", "letting", "declutter",
+    }), "trash2"),
+    (frozenset({
+        "search", "searching", "searched", "find", "finding", "seek",
+        "seeking", "explore", "exploring", "discover", "discovering",
+        "answer", "answers", "question", "questions", "curious", "curiosity",
+    }), "searchToX"),
+    (frozenset({
+        "rain", "rains", "raining", "rainy", "storm", "storms", "stormy",
+        "downpour", "drizzle",
+    }), "umbrella"),
+    (frozenset({
+        "cloud", "clouds", "cloudy", "weather", "overcast",
+    }), "cloud"),
+    (frozenset({
+        "wind", "winds", "breeze", "breezy", "gust", "gusty", "air",
+    }), "wind"),
+    (frozenset({
+        "sun", "sunny", "sunlight", "sunshine", "shine", "shining",
+        "bright", "glow", "glowing", "warmth",
+    }), "sun"),
+    (frozenset({
+        "moon", "moonlight", "lunar", "tide", "tides",
+    }), "moon"),
+    (frozenset({
+        "star", "stars", "galaxy", "constellation",
+    }), "star"),
+    (frozenset({
+        "camera", "film", "filming", "record", "recording", "video",
+        "videos", "watching", "screen", "screens", "scroll", "scrolling",
+    }), "camera"),
+    (frozenset({
+        "alert", "alerts", "notify", "notification", "notifications",
+        "reminder", "reminders", "buzz", "ping", "distracted",
+        "distraction", "distractions", "interruption", "interruptions",
+    }), "notification"),
+    (frozenset({
+        "habit", "habits", "routine", "routines", "daily", "pattern",
+        "patterns", "system", "systems", "process", "processes",
+    }), "activity"),
+    (frozenset({
+        "calm", "peace", "peaceful", "quiet", "silence", "still", "breathe",
+        "breathing", "relax", "rest", "pause", "slow", "slowing",
+    }), "wind"),
+]
+
 _DEFAULT_TIME_BY_SETTING: dict[str, EnvironmentTime] = {
     "city": "night",
     "nature": "day",
@@ -229,42 +361,49 @@ def _select_visual(
     str,
     EnvironmentSetting,
     EnvironmentTime,
+    str | None,
 ]:
     """Deterministically choose a visual system and environment for one sentence.
 
     The opening scene always uses the ink line-art walker as the channel
     signature. Later scenes are chosen by keyword families; the mapping is a
     pure function of the sentence text so the same script always produces the
-    same storyboard.
+    same storyboard. Character actions take precedence, then Lottie
+    motion-graphic icons, then kinetic typography.
     """
     words = set(re.findall(r"[a-z']+", sentence.lower()))
     setting, time_of_day = _select_environment(sentence, setting_hint)
 
     if index == 0:
         description = "Ink figure walks in to open the story."
-        return "line-art", None, None, description, setting, time_of_day
+        return "line-art", None, None, description, setting, time_of_day, None
 
     if words & _SURPRISE_WORDS:
         description = "Ink figure reacts with surprise."
-        return "character", "idle", "surprised", description, setting, time_of_day
+        return "character", "idle", "surprised", description, setting, time_of_day, None
     if words & _RUN_WORDS:
         description = "Ink figure runs to show urgency."
-        return "character", "run", "neutral", description, setting, time_of_day
+        return "character", "run", "neutral", description, setting, time_of_day, None
     if words & _MOTION_WORDS:
         description = "Ink figure walks to show motion."
-        return "character", "walk", "neutral", description, setting, time_of_day
+        return "character", "walk", "neutral", description, setting, time_of_day, None
     if words & _WAVE_WORDS:
         description = "Ink figure waves in greeting."
-        return "character", "wave", "happy", description, setting, time_of_day
+        return "character", "wave", "happy", description, setting, time_of_day, None
     if words & _POINT_WORDS:
         description = "Ink figure points out the key detail."
-        return "character", "point", "neutral", description, setting, time_of_day
+        return "character", "point", "neutral", description, setting, time_of_day, None
     if words & _THINK_WORDS:
         description = "Ink figure pauses in thought."
-        return "character", "think", "neutral", description, setting, time_of_day
+        return "character", "think", "neutral", description, setting, time_of_day, None
+
+    for icon_words, icon in _LOTTIE_KEYWORDS:
+        if words & icon_words:
+            description = f"Motion-graphic icon ({icon}) punctuates the idea."
+            return "lottie", None, None, description, setting, time_of_day, icon
 
     description = "Kinetic typography presents the key idea."
-    return "text", None, None, description, setting, time_of_day
+    return "text", None, None, description, setting, time_of_day, None
 
 
 class RuleBasedPlanningProvider:
@@ -311,6 +450,7 @@ class RuleBasedPlanningProvider:
                         if system == "character"
                         else {}
                     ),
+                    **({"lottie_icon": icon} if system == "lottie" else {}),
                     "environment_setting": environment_setting,
                     "environment_time": environment_time,
                     "id": f"scene-{index:02d}",
@@ -320,7 +460,8 @@ class RuleBasedPlanningProvider:
                     "visual_description": description,
                 }
                 for index, sentence in enumerate(sentences, start=1)
-                for system, action, expression, description, environment_setting, environment_time
+                for system, action, expression, description,
+                environment_setting, environment_time, icon
                 in [_select_visual(sentence, index - 1, title)]
             ],
         }

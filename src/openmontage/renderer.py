@@ -295,6 +295,13 @@ def build_video_props_from_plan(
                 "title": scene.narration,
                 "gait": "walk",
             })
+        elif scene.visual_system == "lottie":
+            scenes.append({
+                **common,
+                "type": "lottie",
+                "icon": scene.lottie_icon,
+                "title": scene.narration,
+            })
         elif scene.visual_system == "character":
             scenes.append({
                 **common,

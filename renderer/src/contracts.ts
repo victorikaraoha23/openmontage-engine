@@ -1,3 +1,6 @@
+import type {LottieIconId} from "./lottie/icons";
+import {isLottieIconId} from "./lottie/icons";
+
 export type RenderProfile = "portrait" | "landscape" | "square";
 export type GaitKind = "walk" | "shuffle" | "run";
 export type AudioKind = "narration" | "music" | "sfx";
@@ -50,6 +53,15 @@ export type CharacterSceneSpec = {
   environment?: EnvironmentSpec;
 };
 
+export type LottieSceneSpec = {
+  id: string;
+  type: "lottie";
+  durationInFrames: number;
+  icon: LottieIconId;
+  title?: string;
+  environment?: EnvironmentSpec;
+};
+
 export type AudioTrackSpec = {
   kind: AudioKind;
   src: string;
@@ -77,6 +89,7 @@ export type SceneSpec =
   | TextSceneSpec
   | LineArtSceneSpec
   | CharacterSceneSpec
+  | LottieSceneSpec
   | BlenderSequenceSceneSpec;
 
 export type VideoProps = {
@@ -138,6 +151,14 @@ export const getTotalDurationInFrames = (scenes: SceneSpec[]): number => {
       }
       if (!Number.isInteger(scene.sourceFps) || scene.sourceFps < 1 || scene.sourceFps > 120) {
         throw new Error("Blender sequence sourceFps must be between 1 and 120.");
+      }
+    }
+    if (scene.type === "lottie") {
+      if (!isLottieIconId(scene.icon)) {
+        throw new Error(`Lottie scene "${scene.id}" uses an unsupported icon "${scene.icon}".`);
+      }
+      if (scene.title !== undefined && !scene.title.trim()) {
+        throw new Error(`Lottie scene "${scene.id}" title must not be blank.`);
       }
     }
     if (scene.type === "character") {
