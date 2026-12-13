@@ -26,6 +26,7 @@ def build_video_props(
     script: str,
     profile: str,
     audio_tracks: list[dict[str, Any]] | None = None,
+    narration_duration_frames: int | None = None,
 ) -> dict[str, Any]:
     """Convert the stable API request into the renderer's typed scene contract."""
     import re
@@ -62,6 +63,10 @@ def build_video_props(
         for index, sentence in enumerate(sentences, start=1)
     )
     total_duration = sum(scene["durationInFrames"] for scene in scenes)
+    if narration_duration_frames is not None and narration_duration_frames > total_duration:
+        extension = narration_duration_frames - total_duration
+        scenes[-1]["durationInFrames"] += extension
+        total_duration = narration_duration_frames
 
     normalized_tracks: list[dict[str, Any]] = []
     for track in audio_tracks or []:
