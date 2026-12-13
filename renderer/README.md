@@ -22,7 +22,7 @@ npm run typecheck
 npm run render:sample
 ```
 
-The sample includes title, text, and a procedural line-art walking character. It is a renderer smoke test, not the final production visual system.
+The sample includes title, text, and a reusable character scene. It is a renderer smoke test, not the final production visual system.
 
 Available compositions:
 
@@ -30,13 +30,32 @@ Available compositions:
 - `OpenMontage-landscape`: 1920x1080
 - `OpenMontage-square`: 1080x1080
 
-## Motion system
+## Motion and character systems
 
 - Remotion's `useCurrentFrame()` is the master clock.
 - GSAP timelines used by existing motion-graphics scenes are created paused and explicitly seeked to `frame / fps`.
 - The line-art gait solver is pure: a pose is calculated directly from elapsed scene time. It does not use requestAnimationFrame, wall-clock time, or mutable per-frame physics state.
 - The line-art drawing primitives output SVG path data. React renders the paths declaratively, so arbitrary frames can be rendered in parallel.
+- The original line-art walker remains available as a dedicated scene type.
+- The reusable character library currently contains one parameterized `line-figure` asset. Character scenes select an action (`idle`, `walk`, `run`, `wave`, `point`, `think`) and expression (`neutral`, `happy`, `surprised`), with optional title and accent color.
+- Character motion is derived from the Remotion frame and FPS. The walk/run actions reuse the existing pure gait solver; no browser animation loop or runtime randomness is used.
+- Character definitions and action/expression unions live in `src/characters/types.ts`. Add new character assets there and implement their renderer behind the same typed scene contract.
 - The walking character is adapted from [JDhruv14/line-art-animation](https://github.com/JDhruv14/line-art-animation). Its MIT license is retained at `src/line-art/UPSTREAM-LICENSE`. The upstream DOM animation loop and plugin/MCP packaging are intentionally not imported.
+
+Example scene:
+
+```json
+{
+  "id": "character-intro",
+  "type": "character",
+  "durationInFrames": 150,
+  "character": "line-figure",
+  "action": "wave",
+  "expression": "happy",
+  "title": "Hello there",
+  "accent": "#9b83ff"
+}
+```
 
 ## Audio timeline
 
@@ -81,7 +100,7 @@ Example job payload:
 }
 ```
 
-At 30 fps, 30 frames equal one second. Set the narration duration from the measured audio duration or a forced-alignment result; do not estimate speech timing from word count. The current contract accepts timing metadata but does not generate speech or perform forced alignment. A provider-neutral TTS adapter is a subsequent implementation slice.
+At 30 fps, 30 frames equal one second. Set the narration duration from the measured audio duration or a forced-alignment result; do not estimate speech timing from word count.
 
 ## Python worker integration
 
@@ -101,7 +120,7 @@ curl -X POST http://127.0.0.1:8000/v1/jobs \
   -d '{"title":"A sample video","script":"First sentence. Second sentence.","profile":"portrait"}'
 ```
 
-The worker currently generates title and text scenes from script sentences. Line-art scenes are renderer-level capabilities and are not yet exposed through the Python job contract. Audio tracks are accepted as local asset references; audio generation and forced alignment are not yet integrated.
+The worker currently generates title and text scenes from script sentences. Character and line-art scenes are renderer-level capabilities and are not yet exposed through the Python job contract. Audio tracks are accepted as local asset references.
 
 The worker stores the resulting MP4 at `.openmontage/artifacts/<job-id>/video.mp4`. Poll `GET /v1/jobs/<job-id>` for status and the relative `artifact_path`. The API binds to localhost by default; do not expose it publicly without authentication and deployment hardening.
 
@@ -111,7 +130,6 @@ The worker stores the resulting MP4 at `.openmontage/artifacts/<job-id>/video.mp
 - `OPENMONTAGE_RENDERER_DIR`: renderer project directory (default: repository `renderer/`)
 - `OPENMONTAGE_NODE_EXECUTABLE`: Node executable (default: `node`)
 - `OPENMONTAGE_RENDER_TIMEOUT_SECONDS`: per-render timeout (default: `1800`)
-
 
 ## Local Kokoro narration
 
@@ -146,4 +164,4 @@ Supported language codes follow Kokoro: `a` (American English), `b` (British Eng
 
 Generated WAV files are stored under `.openmontage/audio/generated/<job-id>.wav` and staged into the renderer for that job. The engine measures the actual WAV duration at 24 kHz and converts it to 30 fps frames. If narration exceeds the initial visual duration, the final text scene is extended to prevent narration from being cut off. This first adapter does not yet provide word-level alignment, subtitles, pronunciation dictionaries, or GPU/device configuration.
 
-Kokoro is an optional dependency: jobs without a `narration` object do not import or load the model. Install `espeak-ng` as a system dependency before requesting narration. Model weights are downloaded on first use; subsequent runs use the local cache.
+Kokoro is an optional dependency: jobs without a `narration` object do not import or load the model. Install `espeak-ng` as a system dependency before requesting narration; model weights are downloaded on first use and cached locally.
