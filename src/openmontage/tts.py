@@ -1,5 +1,7 @@
 """Local Kokoro text-to-speech adapter."""
 
+# ruff: noqa: I001
+
 import dataclasses
 import typing
 from pathlib import Path
