@@ -21,10 +21,33 @@ const defaultProps: VideoProps = {
       text: "Build videos from structured, reusable scenes.",
     },
     {
-      id: "second-point",
-      type: "text",
+      id: "ink-demo",
+      type: "ink",
       durationInFrames: 150,
-      text: "Remotion controls every frame of the final composition.",
+      title: "Ideas take shape",
+      strokes: [
+        {
+          id: "outer-loop",
+          path: "M 180 360 C 220 130 510 80 720 220 C 900 340 780 560 530 570 C 300 580 120 500 180 360",
+          stroke: "#a58bff",
+          strokeWidth: 12,
+          startFrame: 0,
+        },
+        {
+          id: "inner-sweep",
+          path: "M 280 390 C 370 250 520 250 650 390",
+          stroke: "#c4b5fd",
+          strokeWidth: 9,
+          startFrame: 18,
+        },
+        {
+          id: "accent",
+          path: "M 460 430 L 520 485 L 640 340",
+          stroke: "#ffffff",
+          strokeWidth: 10,
+          startFrame: 36,
+        },
+      ],
     },
   ],
 };
