@@ -22,7 +22,7 @@ npm run typecheck
 npm run render:sample
 ```
 
-The sample uses the typed scene props in `src/Root.tsx`. It is a renderer smoke test, not the final production visual system.
+The sample includes title, text, and ink-reveal scenes. It is a renderer smoke test, not the final production visual system.
 
 Available compositions:
 
@@ -36,6 +36,7 @@ Available compositions:
 - GSAP timelines are created paused and explicitly seeked to `frame / fps`.
 - No GSAP timeline is allowed to free-run or use wall-clock playback for rendered animation.
 - SVG paths and nodes are reusable visual primitives; scene content remains structured data.
+- Ink scenes accept a list of SVG path strokes with stable IDs, stroke colors, widths, and optional start frames. Each path is measured at render time and revealed by animating its dash offset.
 - Existing title and text scene contracts remain compatible with Python job submissions.
 
 This makes the same frame reproducible regardless of render speed, worker load, or frame sampling order.
