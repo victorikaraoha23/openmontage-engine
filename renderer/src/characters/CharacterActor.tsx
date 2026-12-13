@@ -1,7 +1,6 @@
 import React from "react";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { gait } from "../line-art/gait";
-import { environmentPalette, SETTING_LABEL } from "../environments/palettes";
 import type { EnvironmentSpec } from "../environments/palettes";
 import type { CharacterAction, CharacterExpression, SpeechCue } from "./types";
 
@@ -15,8 +14,8 @@ export type CharacterActorProps = {
   speech?: SpeechCue[];
 };
 
-const DEFAULT_INK = "#25231f";
-const DEFAULT_PAPER = "#f7f5ef";
+const CHAR_INK = "#25231f";
+const CHAR_FACE = "#fffdf8";
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
@@ -43,18 +42,18 @@ const activeViseme = (
   return { viseme: visemeForWord(cue.text), energy, emphasis };
 };
 
-const MouthShape: React.FC<{ viseme: Viseme; energy: number; ink: string }> = ({ viseme, energy, ink }) => {
+const MouthShape: React.FC<{ viseme: Viseme; energy: number }> = ({ viseme, energy }) => {
   const open = 0.35 + energy * 0.65;
   if (viseme === "aa") {
-    return <ellipse cx="100" cy="116" rx={4 + 3 * open} ry={1.6 + 4.6 * open} fill={ink} opacity={0.9} />;
+    return <ellipse cx="100" cy="116" rx={4 + 3 * open} ry={1.6 + 4.6 * open} fill={CHAR_INK} opacity={0.9} />;
   }
   if (viseme === "oo") {
-    return <circle cx="100" cy="116" r={1.6 + 2.6 * open} fill={ink} opacity={0.9} />;
+    return <circle cx="100" cy="116" r={1.6 + 2.6 * open} fill={CHAR_INK} opacity={0.9} />;
   }
   if (viseme === "ee") {
-    return <path d={`M ${93 - 2 * open} 116 Q 100 ${113.4 + 1.2 * open} ${107 + 2 * open} 116`} fill="none" stroke={ink} strokeWidth={2.6} strokeLinecap="round" />;
+    return <path d={`M ${93 - 2 * open} 116 Q 100 ${113.4 + 1.2 * open} ${107 + 2 * open} 116`} fill="none" stroke={CHAR_INK} strokeWidth={2.6} strokeLinecap="round" />;
   }
-  return <path d="M 93.5 116 Q 100 117.4 106.5 116" fill="none" stroke={ink} strokeWidth={2.6} strokeLinecap="round" />;
+  return <path d="M 93.5 116 Q 100 117.4 106.5 116" fill="none" stroke={CHAR_INK} strokeWidth={2.6} strokeLinecap="round" />;
 };
 
 export const CharacterActor: React.FC<CharacterActorProps> = ({
@@ -62,12 +61,9 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
   action,
   expression,
   accent,
-  title,
   environment,
   speech,
 }) => {
-  const palette = environment ? environmentPalette(environment.time) : null;
-  const ink = palette ? palette.ink : DEFAULT_INK;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const seconds = frame / fps;
@@ -116,55 +112,73 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
   const browExtra = talking ? -energy * 1.2 : 0;
   const eyeR = surprised ? 4.2 : 3.1;
 
+  const bodyTransform = `translate(0 ${bob})`;
+  const headTransform = `rotate(${headTilt + headNod} 100 128)`;
+  const halo = 8;
+
   return (
-    <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", backgroundColor: palette ? "transparent" : DEFAULT_PAPER, opacity, overflow: "hidden" }}>
-      {title ? <div style={{ position: "absolute", top: "11%", left: "9%", right: "9%", color: ink, fontSize: 54, fontWeight: 750, lineHeight: 1.12, textAlign: "center" }}>{title}</div> : null}
+    <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", backgroundColor: "transparent", opacity, overflow: "hidden" }}>
       <svg viewBox="0 0 200 310" role="img" aria-label={`Ink character: ${action}, ${expression}`} style={{ width: "60%", height: "64%", overflow: "visible" }}>
-        <ellipse cx="100" cy="282" rx="52" ry="7.5" fill={ink} opacity="0.12" />
-        <g transform={`translate(0 ${bob})`}>
-          <path d="M 100 138 Q 88 141 84 152 L 116 152 Q 112 141 100 138 Z" fill={ink} opacity="0.85" />
-          <path d="M 86 152 L 79 208 Q 100 214 121 208 L 114 152 Z" fill={accent} stroke={ink} strokeWidth="2.4" strokeLinejoin="round" />
-          <path d="M 79 208 Q 100 213 121 208 L 121 214 Q 100 219 79 214 Z" fill={ink} opacity="0.25" />
+        <ellipse cx="100" cy="282" rx="52" ry="7.5" fill={CHAR_INK} opacity="0.14" />
+        <g transform={bodyTransform}>
+          <g stroke={CHAR_FACE} strokeWidth={halo} strokeLinecap="round" strokeLinejoin="round" fill={CHAR_FACE}>
+            <path d="M 100 138 Q 88 141 84 152 L 116 152 Q 112 141 100 138 Z" />
+            <path d="M 86 152 L 79 208 Q 100 214 121 208 L 114 152 Z" />
+            <path d="M 90 156 L 68 188 L 62 212" fill="none" strokeWidth={8.4 + halo} />
+            <path d="M 110 156 L 132 188 L 138 212" fill="none" strokeWidth={8.4 + halo} />
+            <circle cx="60" cy="216" r={6.2 + halo / 2} />
+            <circle cx="140" cy="216" r={6.2 + halo / 2} />
+            <path d="M 93 212 L 85 246 L 80 272" fill="none" strokeWidth={10 + halo} />
+            <path d="M 107 212 L 115 246 L 120 272" fill="none" strokeWidth={10 + halo} />
+            <path d="M 80 272 Q 72 274 66 276" fill="none" strokeWidth={8 + halo} />
+            <path d="M 120 272 Q 128 274 134 276" fill="none" strokeWidth={8 + halo} />
+            <g transform={headTransform}>
+              <circle cx="100" cy="92" r={34 + halo / 2} />
+            </g>
+          </g>
+          <path d="M 100 138 Q 88 141 84 152 L 116 152 Q 112 141 100 138 Z" fill={CHAR_INK} opacity="0.85" />
+          <path d="M 86 152 L 79 208 Q 100 214 121 208 L 114 152 Z" fill={accent} stroke={CHAR_INK} strokeWidth="2.4" strokeLinejoin="round" />
+          <path d="M 79 208 Q 100 213 121 208 L 121 214 Q 100 219 79 214 Z" fill={CHAR_INK} opacity="0.25" />
           <g transform={`rotate(${leftArm} 90 156)`}>
-            <path d="M 90 156 L 68 188 L 62 212" fill="none" stroke={ink} strokeWidth="8.4" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="60" cy="216" r="6.2" fill={ink} />
+            <path d="M 90 156 L 68 188 L 62 212" fill="none" stroke={CHAR_INK} strokeWidth="8.4" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="60" cy="216" r="6.2" fill={CHAR_INK} />
           </g>
           <g transform={`rotate(${rightArm} 110 156)`}>
-            <path d="M 110 156 L 132 188 L 138 212" fill="none" stroke={ink} strokeWidth="8.4" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="140" cy="216" r="6.2" fill={ink} />
+            <path d="M 110 156 L 132 188 L 138 212" fill="none" stroke={CHAR_INK} strokeWidth="8.4" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="140" cy="216" r="6.2" fill={CHAR_INK} />
           </g>
           <g transform={`rotate(${leftLeg} 93 212)`}>
-            <path d="M 93 212 L 85 246 L 80 272" fill="none" stroke={ink} strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M 80 272 Q 72 274 66 276" stroke={ink} strokeWidth="8" strokeLinecap="round" />
+            <path d="M 93 212 L 85 246 L 80 272" fill="none" stroke={CHAR_INK} strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M 80 272 Q 72 274 66 276" stroke={CHAR_INK} strokeWidth="8" strokeLinecap="round" />
           </g>
           <g transform={`rotate(${rightLeg} 107 212)`}>
-            <path d="M 107 212 L 115 246 L 120 272" fill="none" stroke={ink} strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M 120 272 Q 128 274 134 276" stroke={ink} strokeWidth="8" strokeLinecap="round" />
+            <path d="M 107 212 L 115 246 L 120 272" fill="none" stroke={CHAR_INK} strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M 120 272 Q 128 274 134 276" stroke={CHAR_INK} strokeWidth="8" strokeLinecap="round" />
           </g>
-          <g transform={`rotate(${headTilt + headNod} 100 128)`}>
-            <circle cx="100" cy="92" r="34" fill={palette ? palette.paper : "#fffdf8"} stroke={ink} strokeWidth="4.6" />
-            <path d="M 74 78 Q 100 66 126 78" fill="none" stroke={ink} strokeWidth="5" strokeLinecap="round" />
+          <g transform={headTransform}>
+            <circle cx="100" cy="92" r="34" fill={CHAR_FACE} stroke={CHAR_INK} strokeWidth="4.6" />
+            <path d="M 74 78 Q 100 66 126 78" fill="none" stroke={CHAR_INK} strokeWidth="5" strokeLinecap="round" />
             <g transform={`translate(0 ${browLift + browExtra})`}>
-              <path d="M 84 82 Q 89 79 94 81.5" fill="none" stroke={ink} strokeWidth="2.6" strokeLinecap="round" />
-              <path d="M 106 81.5 Q 111 79 116 82" fill="none" stroke={ink} strokeWidth="2.6" strokeLinecap="round" />
+              <path d="M 84 82 Q 89 79 94 81.5" fill="none" stroke={CHAR_INK} strokeWidth="2.6" strokeLinecap="round" />
+              <path d="M 106 81.5 Q 111 79 116 82" fill="none" stroke={CHAR_INK} strokeWidth="2.6" strokeLinecap="round" />
             </g>
             {happy && !blinking ? (
               <g>
-                <path d="M 85 94 Q 89 90 93 94" fill="none" stroke={ink} strokeWidth="2.6" strokeLinecap="round" />
-                <path d="M 107 94 Q 111 90 115 94" fill="none" stroke={ink} strokeWidth="2.6" strokeLinecap="round" />
+                <path d="M 85 94 Q 89 90 93 94" fill="none" stroke={CHAR_INK} strokeWidth="2.6" strokeLinecap="round" />
+                <path d="M 107 94 Q 111 90 115 94" fill="none" stroke={CHAR_INK} strokeWidth="2.6" strokeLinecap="round" />
               </g>
             ) : (
               <g>
-                <ellipse cx="89" cy="95" rx={eyeR} ry={eyeR * (surprised ? 1.15 : eyeOpen)} fill={ink} />
-                <ellipse cx="111" cy="95" rx={eyeR} ry={eyeR * (surprised ? 1.15 : eyeOpen)} fill={ink} />
+                <ellipse cx="89" cy="95" rx={eyeR} ry={eyeR * (surprised ? 1.15 : eyeOpen)} fill={CHAR_INK} />
+                <ellipse cx="111" cy="95" rx={eyeR} ry={eyeR * (surprised ? 1.15 : eyeOpen)} fill={CHAR_INK} />
               </g>
             )}
             {surprised ? (
-              <ellipse cx="100" cy="114" rx={4.4 * (0.7 + talkPop * 0.3)} ry={5.4} fill={ink} opacity={0.9} />
+              <ellipse cx="100" cy="114" rx={4.4 * (0.7 + talkPop * 0.3)} ry={5.4} fill={CHAR_INK} opacity={0.9} />
             ) : (
-              <MouthShape viseme={viseme} energy={energy} ink={ink} />
+              <MouthShape viseme={viseme} energy={energy} />
             )}
-            {happy ? <path d="M 82 104 Q 86 107 84 110" fill="none" stroke={ink} strokeWidth="1.8" strokeLinecap="round" opacity="0.5" /> : null}
+            {happy ? <path d="M 82 104 Q 86 107 84 110" fill="none" stroke={CHAR_INK} strokeWidth="1.8" strokeLinecap="round" opacity="0.5" /> : null}
           </g>
           {action === "think" ? (
             <g>
@@ -176,9 +190,6 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
           {action === "point" ? <path d="M 140 216 L 166 196" fill="none" stroke={accent} strokeWidth="5" strokeLinecap="round" /> : null}
         </g>
       </svg>
-      <div style={{ position: "absolute", bottom: "11%", color: palette ? palette.inkFaint : "#716b62", fontSize: 17, letterSpacing: 3, fontWeight: 700 }}>
-        {palette ? `${SETTING_LABEL[environment!.setting]} / ` : ""}{action.toUpperCase()} / {expression.toUpperCase()}
-      </div>
     </AbsoluteFill>
   );
 };

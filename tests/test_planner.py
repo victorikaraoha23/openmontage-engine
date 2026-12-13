@@ -213,7 +213,7 @@ def test_rule_based_planner_selects_environments_from_script() -> None:
     settings = [scene.environment_setting for scene in plan.scenes]
     times = [scene.environment_time for scene in plan.scenes]
     assert settings == ["city", "nature", "sky", "space", "room"]
-    assert times[0] == "night"
+    assert times[0] == "day"
     assert times[3] == "night"
     assert all(scene.environment_time is not None for scene in plan.scenes)
 

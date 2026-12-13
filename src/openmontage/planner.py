@@ -351,7 +351,7 @@ _LOTTIE_KEYWORDS: list[tuple[frozenset[str], str]] = [
 ]
 
 _DEFAULT_TIME_BY_SETTING: dict[str, EnvironmentTime] = {
-    "city": "night",
+    "city": "day",
     "nature": "day",
     "sky": "day",
     "space": "night",
