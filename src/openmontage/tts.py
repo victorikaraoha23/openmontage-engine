@@ -1,27 +1,27 @@
 """Local Kokoro text-to-speech adapter."""
 
-import dataclasses
-import pathlib
-import typing
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
 
 
 SAMPLE_RATE = 24_000
 
 
-@dataclasses.dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True)
 class SynthesisResult:
     """Metadata for a generated narration file."""
 
-    path: pathlib.Path
+    path: Path
     duration_seconds: float
     sample_rate: int
 
 
-class TTSProvider(typing.Protocol):
+class TTSProvider(Protocol):
     def synthesize(
         self,
         text: str,
-        output_path: pathlib.Path,
+        output_path: Path,
         *,
         lang_code: str,
         voice: str,
