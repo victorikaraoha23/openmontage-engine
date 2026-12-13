@@ -46,11 +46,6 @@ class BlenderRenderer:
         transparent: bool = True,
         is_cancelled: Callable[[], bool] = lambda: False,
     ) -> list[Path]:
-        blender = shutil.which(self.executable)
-        if blender is None:
-            raise BlenderRenderError(
-                "Blender executable not found. Install Blender or configure its executable path."
-            )
         blend_file = blend_file.resolve()
         if not blend_file.is_file() or blend_file.suffix.lower() != ".blend":
             raise BlenderRenderError("blend_file must reference an existing .blend file.")
@@ -60,6 +55,11 @@ class BlenderRenderer:
             raise ValueError("fps must be between 1 and 120.")
         if not 16 <= width <= 7680 or not 16 <= height <= 7680:
             raise ValueError("Render dimensions must be between 16 and 7680 pixels.")
+        blender = shutil.which(self.executable)
+        if blender is None:
+            raise BlenderRenderError(
+                "Blender executable not found. Install Blender or configure its executable path."
+            )
 
         output_dir = output_dir.resolve()
         output_dir.mkdir(parents=True, exist_ok=True)
