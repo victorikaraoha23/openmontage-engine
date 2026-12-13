@@ -52,7 +52,7 @@ def test_renderer_cleans_up_temporary_props_after_missing_cli(tmp_path):
 
 
 def test_renderer_invokes_cli_and_keeps_only_mp4_artifact(tmp_path, monkeypatch):
-    cli = tmp_path / "node_modules" / "@remotion" / "cli" / "dist" / "index.js"
+    cli = tmp_path / "node_modules" / "@remotion" / "cli" / "remotion-cli.js"
     cli.parent.mkdir(parents=True)
     cli.write_text("// mocked CLI", encoding="utf-8")
     output = tmp_path / "artifacts" / "video.mp4"
