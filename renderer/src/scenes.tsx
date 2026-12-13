@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
-import type { SceneSpec } from "./contracts";
+import type { InkSceneSpec, SceneSpec } from "./contracts";
 
 type SceneProps = {
   scene: SceneSpec;
@@ -102,7 +102,6 @@ const MotionSceneFrame: React.FC<MotionSceneFrameProps> = ({
   useLayoutEffect(() => {
     const timeline = timelineRef.current;
     if (!timeline) return;
-
     // GSAP is always sought from Remotion's frame clock; no wall-clock playback.
     timeline.time(Math.min(frame / fps, timeline.duration()), false);
   }, [frame, fps]);
@@ -199,6 +198,100 @@ const MotionSceneFrame: React.FC<MotionSceneFrameProps> = ({
   );
 };
 
+const InkMotionScene: React.FC<{ scene: InkSceneSpec; portrait: boolean }> = ({
+  scene,
+  portrait,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const pathRefs = useRef<(SVGPathElement | null)[]>([]);
+  const timelineRef = useRef<gsap.core.Timeline | null>(null);
+
+  useLayoutEffect(() => {
+    const timeline = gsap.timeline({ paused: true });
+    const revealDuration = Math.max(0.2, Math.min(1.25, (scene.durationInFrames / fps) * 0.45));
+
+    scene.strokes.forEach((stroke, index) => {
+      const path = pathRefs.current[index];
+      if (!path) return;
+
+      const length = path.getTotalLength();
+      const startSeconds = (stroke.startFrame ?? index * 8) / fps;
+      timeline.fromTo(
+        path,
+        { strokeDasharray: length, strokeDashoffset: length },
+        {
+          strokeDasharray: length,
+          strokeDashoffset: 0,
+          duration: revealDuration,
+          ease: "power2.inOut",
+        },
+        startSeconds,
+      );
+    });
+
+    timelineRef.current = timeline;
+    return () => {
+      timeline.kill();
+      timelineRef.current = null;
+    };
+  }, [scene, fps]);
+
+  useLayoutEffect(() => {
+    const timeline = timelineRef.current;
+    if (!timeline) return;
+    // Seeking by frame keeps path reveals deterministic during parallel rendering.
+    timeline.time(Math.min(frame / fps, timeline.duration()), false);
+  }, [frame, fps]);
+
+  return (
+    <AbsoluteFill style={{ justifyContent: "center", padding: portrait ? 96 : 110 }}>
+      {scene.title ? (
+        <div
+          style={{
+            position: "absolute",
+            top: portrait ? "18%" : "14%",
+            left: portrait ? 96 : 110,
+            right: portrait ? 96 : 110,
+            fontSize: portrait ? 66 : 72,
+            lineHeight: 1.1,
+            fontWeight: 800,
+            color: "#ffffff",
+          }}
+        >
+          {scene.title}
+        </div>
+      ) : null}
+      <svg
+        viewBox="0 0 1000 700"
+        preserveAspectRatio="xMidYMid meet"
+        aria-hidden="true"
+        style={{
+          width: "100%",
+          height: portrait ? "58%" : "72%",
+          overflow: "visible",
+        }}
+      >
+        {scene.strokes.map((stroke, index) => (
+          <path
+            key={stroke.id}
+            ref={(element) => {
+              pathRefs.current[index] = element;
+            }}
+            d={stroke.path}
+            fill="none"
+            stroke={stroke.stroke}
+            strokeWidth={stroke.strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      </svg>
+    </AbsoluteFill>
+  );
+};
+
 export const SceneRenderer: React.FC<SceneProps> = ({ scene, portrait }) => {
   if (scene.type === "title") {
     return (
@@ -210,6 +303,10 @@ export const SceneRenderer: React.FC<SceneProps> = ({ scene, portrait }) => {
         headlineFontSize={portrait ? 92 : 104}
       />
     );
+  }
+
+  if (scene.type === "ink") {
+    return <InkMotionScene scene={scene} portrait={portrait} />;
   }
 
   return (
