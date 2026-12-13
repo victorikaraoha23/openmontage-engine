@@ -165,3 +165,48 @@ Supported language codes follow Kokoro: `a` (American English), `b` (British Eng
 Generated WAV files are stored under `.openmontage/audio/generated/<job-id>.wav` and staged into the renderer for that job. The engine measures the actual WAV duration at 24 kHz and converts it to 30 fps frames. If narration exceeds the initial visual duration, the final text scene is extended to prevent narration from being cut off. This first adapter does not yet provide word-level alignment, subtitles, pronunciation dictionaries, or GPU/device configuration.
 
 Kokoro is an optional dependency: jobs without a `narration` object do not import or load the model. Install `espeak-ng` as a system dependency before requesting narration; model weights are downloaded on first use and cached locally.
+
+
+## Optional Blender 3D asset pipeline
+
+Blender is an optional specialist asset renderer. It exports a numbered PNG image sequence; Remotion reads those frames and remains responsible for scene timing, audio, transitions, and final MP4 output.
+
+Install Blender separately and make its executable available on PATH. No Blender Python package or Node dependency is required.
+
+From Python, render a `.blend` project into a directory under `renderer/public/`:
+
+```python
+from pathlib import Path
+from openmontage.blender import BlenderRenderer
+
+frames = BlenderRenderer().render_sequence(
+    blend_file=Path("assets/3d/scene.blend"),
+    output_dir=Path("renderer/public/blender/scene"),
+    frame_start=1,
+    frame_end=90,
+    fps=30,
+    width=1080,
+    height=1920,
+    transparent=True,
+)
+```
+
+The adapter invokes Blender in background mode, validates the project and render settings, supports cancellation and timeout, and verifies that every expected PNG exists. The bundled Blender script sets resolution, FPS, frame range, PNG/RGBA output, and transparency. Blender remains an external executable and is not installed by the Python package.
+
+Use the generated sequence in a renderer scene:
+
+```json
+{
+  "id": "3d-product-shot",
+  "type": "blender-sequence",
+  "durationInFrames": 90,
+  "srcPattern": "blender/scene/frame_{frame}.png",
+  "frameStart": 1,
+  "frameCount": 90,
+  "sourceFps": 30
+}
+```
+
+The `{frame}` token is replaced with a four-digit frame number. The source sequence is sampled against Remotion's FPS and clamped to its final frame. The sequence directory must be inside Remotion's `public/` directory and remain available for the final render. For alpha compositing, keep Blender's transparent film enabled and export RGBA PNGs.
+
+This first integration deliberately does not automate modeling, rigging, materials, simulation, or scene generation. It provides a deterministic bridge from an authored Blender project to the existing Remotion timeline.
