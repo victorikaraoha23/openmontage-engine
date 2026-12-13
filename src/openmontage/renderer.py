@@ -2,11 +2,12 @@
 
 import json
 import logging
+import shutil
 import subprocess
 import tempfile
 import time
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,13 @@ class RenderCancelled(RenderError):
     """Raised when a running render is cancelled by the caller."""
 
 
-def build_video_props(title: str, script: str, profile: str) -> dict[str, Any]:
+def build_video_props(
+    title: str,
+    script: str,
+    profile: str,
+    audio_tracks: list[dict[str, Any]] | None = None,
+    narration_duration_frames: int | None = None,
+) -> dict[str, Any]:
     """Convert the stable API request into the renderer's typed scene contract."""
     import re
 
@@ -55,7 +62,78 @@ def build_video_props(title: str, script: str, profile: str) -> dict[str, Any]:
         }
         for index, sentence in enumerate(sentences, start=1)
     )
-    return {"profile": profile, "scenes": scenes}
+    total_duration = sum(scene["durationInFrames"] for scene in scenes)
+    if narration_duration_frames is not None and narration_duration_frames > total_duration:
+        extension = narration_duration_frames - total_duration
+        scenes[-1]["durationInFrames"] += extension
+        total_duration = narration_duration_frames
+
+    normalized_tracks: list[dict[str, Any]] = []
+    for track in audio_tracks or []:
+        start = int(track.get("start_frame", 0))
+        duration = int(track["duration_in_frames"])
+        if start + duration > total_duration:
+            raise ValueError(
+                f"Audio track '{track['asset']}' ends after the video timeline "
+                f"({start + duration} > {total_duration} frames)."
+            )
+        normalized_tracks.append(
+            {
+                "kind": track["kind"],
+                "asset": track["asset"],
+                "startFrame": start,
+                "durationInFrames": duration,
+                "volume": float(track.get("volume", 1.0)),
+                "loop": bool(track.get("loop", False)),
+                "fadeInFrames": int(track.get("fade_in_frames", 0)),
+                "fadeOutFrames": int(track.get("fade_out_frames", 0)),
+            }
+        )
+
+    return {
+        "profile": profile,
+        "scenes": scenes,
+        "audioTracks": normalized_tracks,
+    }
+
+
+def stage_audio_assets(
+    tracks: list[dict[str, Any]],
+    assets_dir: Path,
+    renderer_public_dir: Path,
+    job_id: str,
+) -> tuple[list[dict[str, Any]], Path | None]:
+    """Copy validated job audio into Remotion's public directory for this render."""
+    if not tracks:
+        return [], None
+
+    source_root = assets_dir.resolve()
+    stage_dir = renderer_public_dir / "openmontage-audio" / job_id
+    staged: list[dict[str, Any]] = []
+
+    try:
+        for index, track in enumerate(tracks):
+            relative_asset = PurePosixPath(track["asset"])
+            source = (source_root / Path(*relative_asset.parts)).resolve()
+            if not source.is_relative_to(source_root):
+                raise RenderError("Audio asset path escapes the configured audio assets directory.")
+            if not source.is_file():
+                raise RenderError(f"Audio asset does not exist: {track['asset']}")
+
+            destination_name = f"track-{index:02d}{source.suffix.lower()}"
+            destination = stage_dir / destination_name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+            staged.append(
+                {
+                    **track,
+                    "src": f"openmontage-audio/{job_id}/{destination_name}",
+                }
+            )
+        return staged, stage_dir
+    except Exception:
+        shutil.rmtree(stage_dir, ignore_errors=True)
+        raise
 
 
 class RemotionRenderer:
@@ -84,8 +162,7 @@ class RemotionRenderer:
             / "node_modules"
             / "@remotion"
             / "cli"
-            / "dist"
-            / "index.js"
+            / "remotion-cli.js"
         )
         if not cli_path.is_file():
             raise RenderError(
@@ -158,6 +235,20 @@ class RemotionRenderer:
             if log_path is not None:
                 log_path.unlink(missing_ok=True)
 
+    def validate(self, props: dict[str, Any], output_path: Path) -> dict[str, Any]:
+        """Run deterministic media checks after a successful Remotion render."""
+        from openmontage.qa import validate_render
+
+        expected_frames = sum(
+            scene["durationInFrames"] for scene in props["scenes"]
+        )
+        return validate_render(
+            video_path=output_path,
+            profile=props["profile"],
+            expected_duration_frames=expected_frames,
+            audio_expected=bool(props.get("audioTracks")),
+        )
+
     def _stop_process(self, process: subprocess.Popen[bytes]) -> None:
         if process.poll() is not None:
             return
@@ -174,3 +265,71 @@ class RemotionRenderer:
             return log_path.read_text(encoding="utf-8", errors="replace")[-4000:]
         except OSError:
             return "No renderer log was available."
+
+def build_video_props_from_plan(
+    plan: Any,
+    audio_tracks: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Translate a validated production plan into the Remotion scene contract.
+
+    Blender sequences are deliberately rejected until the worker has a validated
+    asset-staging contract for their frame sequences.
+    """
+    scenes: list[dict[str, Any]] = []
+    for scene in plan.scenes:
+        common = {
+            "id": scene.id,
+            "durationInFrames": scene.duration_in_frames,
+        }
+        if scene.visual_system == "text":
+            scenes.append({**common, "type": "text", "text": scene.narration})
+        elif scene.visual_system == "line-art":
+            scenes.append({
+                **common,
+                "type": "line-art",
+                "title": scene.narration,
+                "gait": "walk",
+            })
+        elif scene.visual_system == "character":
+            scenes.append({
+                **common,
+                "type": "character",
+                "character": "line-figure",
+                "action": scene.character_action,
+                "expression": scene.character_expression or "neutral",
+                "title": scene.narration,
+            })
+        else:
+            raise RenderError(
+                "Blender sequence scenes are not yet executable: frame assets "
+                "must be staged and validated before this animation system is enabled."
+            )
+
+    total_duration = sum(scene["durationInFrames"] for scene in scenes)
+    normalized_tracks: list[dict[str, Any]] = []
+    for track in audio_tracks or []:
+        start = int(track.get("start_frame", 0))
+        duration = int(track["duration_in_frames"])
+        if start + duration > total_duration:
+            raise ValueError(
+                f"Audio track '{track['asset']}' ends after the video timeline "
+                f"({start + duration} > {total_duration} frames)."
+            )
+        normalized_tracks.append({
+            "kind": track["kind"],
+            "asset": track["asset"],
+            "startFrame": start,
+            "durationInFrames": duration,
+            "volume": float(track.get("volume", 1.0)),
+            "loop": bool(track.get("loop", False)),
+            "fadeInFrames": int(track.get("fade_in_frames", 0)),
+            "fadeOutFrames": int(track.get("fade_out_frames", 0)),
+        })
+
+    return {
+        "title": plan.title,
+        "profile": plan.profile,
+        "scenes": scenes,
+        "audioTracks": normalized_tracks,
+    }
+

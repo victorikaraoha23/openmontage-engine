@@ -7,25 +7,9 @@ import { getProfile } from "./profiles";
 const defaultProps: VideoProps = {
   profile: "portrait",
   scenes: [
-    {
-      id: "opening",
-      type: "title",
-      durationInFrames: 90,
-      title: "OpenMontage",
-      subtitle: "A deterministic video production engine.",
-    },
-    {
-      id: "first-point",
-      type: "text",
-      durationInFrames: 150,
-      text: "Build videos from structured, reusable scenes.",
-    },
-    {
-      id: "second-point",
-      type: "text",
-      durationInFrames: 150,
-      text: "Remotion controls every frame of the final composition.",
-    },
+    { id: "opening", type: "title", durationInFrames: 90, title: "OpenMontage", subtitle: "A deterministic video production engine." },
+    { id: "first-point", type: "text", durationInFrames: 150, text: "Build videos from structured, reusable scenes." },
+    { id: "character-demo", type: "character", durationInFrames: 300, character: "line-figure", action: "wave", expression: "happy", title: "Meet the character system" },
   ],
 };
 
@@ -38,14 +22,12 @@ export const RemotionRoot: React.FC = () => (
           key={profile}
           id={`OpenMontage-${profile}`}
           component={OpenMontageComposition}
-          durationInFrames={390}
+          durationInFrames={540}
           fps={30}
           width={dimensions.width}
           height={dimensions.height}
           defaultProps={{ ...defaultProps, profile }}
-          calculateMetadata={({ props }) => ({
-            durationInFrames: getTotalDurationInFrames(props.scenes),
-          })}
+          calculateMetadata={({ props }) => ({ durationInFrames: getTotalDurationInFrames(props.scenes) })}
         />
       );
     })}

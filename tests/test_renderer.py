@@ -2,7 +2,13 @@ from pathlib import Path
 
 import pytest
 
-from openmontage.renderer import RemotionRenderer, RenderError, build_video_props
+from openmontage.planner import ProductionPlan
+from openmontage.renderer import (
+    RemotionRenderer,
+    RenderError,
+    build_video_props,
+    build_video_props_from_plan,
+)
 
 
 def test_build_video_props_splits_script_into_typed_scenes():
@@ -52,7 +58,7 @@ def test_renderer_cleans_up_temporary_props_after_missing_cli(tmp_path):
 
 
 def test_renderer_invokes_cli_and_keeps_only_mp4_artifact(tmp_path, monkeypatch):
-    cli = tmp_path / "node_modules" / "@remotion" / "cli" / "dist" / "index.js"
+    cli = tmp_path / "node_modules" / "@remotion" / "cli" / "remotion-cli.js"
     cli.parent.mkdir(parents=True)
     cli.write_text("// mocked CLI", encoding="utf-8")
     output = tmp_path / "artifacts" / "video.mp4"
@@ -87,3 +93,71 @@ def test_renderer_invokes_cli_and_keeps_only_mp4_artifact(tmp_path, monkeypatch)
     ]
     assert '"title":"A title"' in captured["props"]
     assert not output.with_suffix(".props.json").exists()
+
+
+
+def test_build_video_props_from_plan_maps_supported_scene_systems():
+    plan = ProductionPlan.model_validate({
+        "title": "Planned video",
+        "profile": "portrait",
+        "target_duration_frames": 180,
+        "scenes": [
+            {
+                "id": "text-1",
+                "narration": "A clear opening.",
+                "duration_in_frames": 60,
+                "visual_system": "text",
+                "visual_description": "Show the opening idea.",
+            },
+            {
+                "id": "line-1",
+                "narration": "The character moves.",
+                "duration_in_frames": 60,
+                "visual_system": "line-art",
+                "visual_description": "A hand-drawn figure walking.",
+            },
+            {
+                "id": "character-1",
+                "narration": "The character explains.",
+                "duration_in_frames": 60,
+                "visual_system": "character",
+                "visual_description": "A character points to the key idea.",
+                "character_action": "point",
+                "character_expression": "happy",
+            },
+        ],
+    })
+
+    props = build_video_props_from_plan(plan)
+
+    assert props["title"] == "Planned video"
+    assert [scene["type"] for scene in props["scenes"]] == [
+        "text",
+        "line-art",
+        "character",
+    ]
+    assert props["scenes"][0]["text"] == "A clear opening."
+    assert props["scenes"][1]["title"] == "The character moves."
+    assert props["scenes"][2]["title"] == "The character explains."
+    assert props["scenes"][2]["action"] == "point"
+    assert props["scenes"][2]["expression"] == "happy"
+    assert sum(scene["durationInFrames"] for scene in props["scenes"]) == 180
+
+
+def test_build_video_props_from_plan_rejects_unstaged_blender_assets():
+    plan = ProductionPlan.model_validate({
+        "title": "Blender video",
+        "profile": "portrait",
+        "target_duration_frames": 60,
+        "scenes": [{
+            "id": "blender-1",
+            "narration": "A 3D sequence.",
+            "duration_in_frames": 60,
+            "visual_system": "blender-sequence",
+            "visual_description": "A 3D scene.",
+            "blender_asset_pattern": "blender/scene/{frame}.png",
+        }],
+    })
+
+    with pytest.raises(RenderError, match="not yet executable"):
+        build_video_props_from_plan(plan)

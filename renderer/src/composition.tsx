@@ -1,6 +1,19 @@
 import React from "react";
-import { AbsoluteFill, interpolate, Sequence, useCurrentFrame } from "remotion";
-import { getTotalDurationInFrames, type SceneSpec, type VideoProps } from "./contracts";
+import {
+  AbsoluteFill,
+  Audio,
+  interpolate,
+  Sequence,
+  staticFile,
+  useCurrentFrame,
+} from "remotion";
+import {
+  getTotalDurationInFrames,
+  type AudioTrackSpec,
+  type SceneSpec,
+  type VideoProps,
+  validateAudioTracks,
+} from "./contracts";
 import { getProfile } from "./profiles";
 import { SceneRenderer } from "./scenes";
 
@@ -33,13 +46,56 @@ const SceneSequence: React.FC<{ scenes: SceneSpec[]; portrait: boolean }> = ({
   );
 };
 
-export const OpenMontageComposition: React.FC<VideoProps> = ({ scenes, profile }) => {
+const FadedAudioTrack: React.FC<{ track: AudioTrackSpec }> = ({ track }) => {
+  const frame = useCurrentFrame();
+  let level = track.volume;
+  if (track.fadeInFrames > 0) {
+    level *= interpolate(
+      frame,
+      [0, track.fadeInFrames],
+      [0, 1],
+      { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+    );
+  }
+  if (track.fadeOutFrames > 0) {
+    level *= interpolate(
+      frame,
+      [track.durationInFrames - track.fadeOutFrames, track.durationInFrames],
+      [1, 0],
+      { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+    );
+  }
+  return (
+    <Audio
+      src={staticFile(track.src)}
+      loop={track.loop}
+      volume={level}
+    />
+  );
+};
+
+const AudioTrackLayer: React.FC<{ track: AudioTrackSpec }> = ({ track }) => (
+  <Sequence
+    name={`audio-${track.kind}-${track.src}`}
+    from={track.startFrame}
+    durationInFrames={track.durationInFrames}
+  >
+    <FadedAudioTrack track={track} />
+  </Sequence>
+);
+
+export const OpenMontageComposition: React.FC<VideoProps> = ({
+  title,
+  scenes,
+  profile,
+  audioTracks = [],
+}) => {
   const frame = useCurrentFrame();
   const { width } = getProfile(profile);
   const portrait = profile === "portrait";
   const totalDuration = getTotalDurationInFrames(scenes);
-  const progress =
-    (frame / Math.max(1, totalDuration - 1)) * 100;
+  validateAudioTracks(audioTracks, totalDuration);
+  const progress = (frame / Math.max(1, totalDuration - 1)) * 100;
 
   return (
     <AbsoluteFill
@@ -69,7 +125,27 @@ export const OpenMontageComposition: React.FC<VideoProps> = ({ scenes, profile }
         OPENMONTAGE
       </div>
 
+      {title ? (
+        <div
+          style={{
+            position: "absolute",
+            top: portrait ? 142 : 112,
+            left: portrait ? 96 : 110,
+            right: portrait ? 96 : 110,
+            zIndex: 5,
+            fontSize: portrait ? 34 : 30,
+            lineHeight: 1.15,
+            fontWeight: 700,
+            color: "#ffffff",
+          }}
+        >
+          {title}
+        </div>
+      ) : null}
       <SceneSequence scenes={scenes} portrait={portrait} />
+      {audioTracks.map((track, index) => (
+        <AudioTrackLayer key={`${track.kind}-${index}`} track={track} />
+      ))}
 
       <div
         style={{

@@ -1,4 +1,9 @@
 export type RenderProfile = "portrait" | "landscape" | "square";
+export type GaitKind = "walk" | "shuffle" | "run";
+export type AudioKind = "narration" | "music" | "sfx";
+export type CharacterAction = "idle" | "walk" | "run" | "wave" | "point" | "think";
+export type CharacterExpression = "neutral" | "happy" | "surprised";
+export type CharacterId = "line-figure";
 
 export type TitleSceneSpec = {
   id: string;
@@ -15,17 +20,64 @@ export type TextSceneSpec = {
   text: string;
 };
 
-export type SceneSpec = TitleSceneSpec | TextSceneSpec;
+export type LineArtSceneSpec = {
+  id: string;
+  type: "line-art";
+  durationInFrames: number;
+  title?: string;
+  gait?: GaitKind;
+  accent?: string;
+};
+
+export type CharacterSceneSpec = {
+  id: string;
+  type: "character";
+  durationInFrames: number;
+  character: CharacterId;
+  action: CharacterAction;
+  expression?: CharacterExpression;
+  title?: string;
+  accent?: string;
+};
+
+export type AudioTrackSpec = {
+  kind: AudioKind;
+  src: string;
+  startFrame: number;
+  durationInFrames: number;
+  volume: number;
+  loop: boolean;
+  fadeInFrames: number;
+  fadeOutFrames: number;
+};
+
+export type BlenderSequenceSceneSpec = {
+  id: string;
+  type: "blender-sequence";
+  durationInFrames: number;
+  /** Remotion public asset pattern containing the literal token {frame}. */
+  srcPattern: string;
+  frameStart: number;
+  frameCount: number;
+  sourceFps: number;
+};
+
+export type SceneSpec =
+  | TitleSceneSpec
+  | TextSceneSpec
+  | LineArtSceneSpec
+  | CharacterSceneSpec
+  | BlenderSequenceSceneSpec;
 
 export type VideoProps = {
+  title?: string;
   scenes: SceneSpec[];
   profile: RenderProfile;
+  audioTracks?: AudioTrackSpec[];
 };
 
 export const getTotalDurationInFrames = (scenes: SceneSpec[]): number => {
-  if (scenes.length === 0) {
-    throw new Error("A video must contain at least one scene.");
-  }
+  if (scenes.length === 0) throw new Error("A video must contain at least one scene.");
 
   const ids = new Set<string>();
   let total = 0;
@@ -34,22 +86,100 @@ export const getTotalDurationInFrames = (scenes: SceneSpec[]): number => {
     if (!scene.id.trim() || ids.has(scene.id)) {
       throw new Error(`Scene IDs must be non-empty and unique: "${scene.id}".`);
     }
-
     if (!Number.isInteger(scene.durationInFrames) || scene.durationInFrames < 1) {
       throw new Error(`Scene "${scene.id}" must have a positive integer durationInFrames.`);
     }
-
     if (scene.type === "title" && !scene.title.trim()) {
       throw new Error(`Title scene "${scene.id}" must have a title.`);
     }
-
     if (scene.type === "text" && !scene.text.trim()) {
       throw new Error(`Text scene "${scene.id}" must have text.`);
     }
-
+    if (scene.type === "line-art") {
+      if (scene.title !== undefined && !scene.title.trim()) {
+        throw new Error(`Line-art scene "${scene.id}" title must not be blank.`);
+      }
+      if (scene.gait !== undefined && !["walk", "shuffle", "run"].includes(scene.gait)) {
+        throw new Error(`Line-art scene "${scene.id}" has an unsupported gait.`);
+      }
+      if (scene.accent !== undefined && !scene.accent.trim()) {
+        throw new Error(`Line-art scene "${scene.id}" accent must not be blank.`);
+      }
+    }
+    if (scene.type === "blender-sequence") {
+      if (
+        !scene.srcPattern.includes("{frame}") ||
+        scene.srcPattern.split("{frame}").length !== 2
+      ) {
+        throw new Error("Blender sequence srcPattern must contain exactly one {frame} token.");
+      }
+      if (
+        scene.srcPattern.startsWith("/") ||
+        scene.srcPattern.includes("\\") ||
+        scene.srcPattern.split("/").includes("..")
+      ) {
+        throw new Error("Blender sequence srcPattern must stay inside the Remotion public directory.");
+      }
+      if (!Number.isInteger(scene.frameStart) || scene.frameStart < 1) {
+        throw new Error("Blender sequence frameStart must be positive.");
+      }
+      if (!Number.isInteger(scene.frameCount) || scene.frameCount < 1) {
+        throw new Error("Blender sequence frameCount must be positive.");
+      }
+      if (!Number.isInteger(scene.sourceFps) || scene.sourceFps < 1 || scene.sourceFps > 120) {
+        throw new Error("Blender sequence sourceFps must be between 1 and 120.");
+      }
+    }
+    if (scene.type === "character") {
+      if (scene.character !== "line-figure") {
+        throw new Error(`Character scene "${scene.id}" uses an unsupported character.`);
+      }
+      if (!["idle", "walk", "run", "wave", "point", "think"].includes(scene.action)) {
+        throw new Error(`Character scene "${scene.id}" uses an unsupported action.`);
+      }
+      if (scene.expression !== undefined && !["neutral", "happy", "surprised"].includes(scene.expression)) {
+        throw new Error(`Character scene "${scene.id}" uses an unsupported expression.`);
+      }
+      if (scene.title !== undefined && !scene.title.trim()) {
+        throw new Error(`Character scene "${scene.id}" title must not be blank.`);
+      }
+      if (scene.accent !== undefined && !scene.accent.trim()) {
+        throw new Error(`Character scene "${scene.id}" accent must not be blank.`);
+      }
+    }
     ids.add(scene.id);
     total += scene.durationInFrames;
   }
-
   return total;
+};
+
+export const validateAudioTracks = (
+  tracks: AudioTrackSpec[],
+  videoDurationInFrames: number,
+): void => {
+  for (const track of tracks) {
+    if (!["narration", "music", "sfx"].includes(track.kind)) {
+      throw new Error("Audio track kind is unsupported.");
+    }
+    if (!track.src.trim()) throw new Error("Audio track source must not be blank.");
+    if (!Number.isInteger(track.startFrame) || track.startFrame < 0) {
+      throw new Error("Audio track startFrame must be a non-negative integer.");
+    }
+    if (!Number.isInteger(track.durationInFrames) || track.durationInFrames < 1) {
+      throw new Error("Audio track durationInFrames must be a positive integer.");
+    }
+    if (track.startFrame + track.durationInFrames > videoDurationInFrames) {
+      throw new Error(`Audio track "${track.src}" extends beyond the video timeline.`);
+    }
+    if (!Number.isFinite(track.volume) || track.volume < 0 || track.volume > 1) {
+      throw new Error("Audio track volume must be between 0 and 1.");
+    }
+    if (
+      track.fadeInFrames < 0 ||
+      track.fadeOutFrames < 0 ||
+      track.fadeInFrames + track.fadeOutFrames > track.durationInFrames
+    ) {
+      throw new Error("Audio fade durations cannot exceed the track duration.");
+    }
+  }
 };

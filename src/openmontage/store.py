@@ -158,10 +158,20 @@ class JobStore:
             )
 
     def mark_failed(self, job_id: str, error: str) -> None:
+        """Mark a job failed unless a concurrent cancellation won the race."""
         with closing(self._connect()) as connection, connection:
             connection.execute(
                 """
-                UPDATE jobs SET status = 'failed', error = ?, updated_at = ?
+                UPDATE jobs
+                SET status = CASE
+                        WHEN cancel_requested = 1 THEN 'cancelled'
+                        ELSE 'failed'
+                    END,
+                    error = CASE
+                        WHEN cancel_requested = 1 THEN NULL
+                        ELSE ?
+                    END,
+                    updated_at = ?
                 WHERE id = ? AND status = 'running'
                 """,
                 (error[:2000], utc_now(), job_id),
