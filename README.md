@@ -15,7 +15,7 @@ The repository is being rebuilt from a clean foundation. The first milestone is 
 - **GSAP + SVG:** primary 2D motion-graphics system.
 - **SVG path animation:** ink-motion and illustration reveals.
 - **FFmpeg:** encoding, media inspection, and post-processing utilities.
-- **Blender:** optional specialist 3D pipeline, added after the 2D production path is stable.
+- **Blender:** optional specialist 3D asset renderer; exports deterministic PNG sequences for Remotion to composite.
 - **Modal:** future cloud execution target, after local rendering is proven.
 
 ## Development principles
