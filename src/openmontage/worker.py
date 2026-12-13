@@ -9,10 +9,11 @@ from pathlib import Path
 from openmontage.renderer import (
     RemotionRenderer,
     RenderCancelled,
-    build_video_props,
+    build_video_props_from_plan,
     stage_audio_assets,
 )
 from openmontage.store import JobStore
+from openmontage.planner import ProductionPlanner
 from openmontage.tts import TTSProvider
 
 logger = logging.getLogger(__name__)
@@ -85,13 +86,28 @@ class LocalWorker:
                     }
                 )
 
-            props = build_video_props(
+            from math import ceil
+
+            requested_timeline_frames = max(
+                18 * 30,
+                narration_frames or 0,
+                max(
+                    (
+                        int(track.get("start_frame", 0))
+                        + int(track["duration_in_frames"])
+                        for track in audio_tracks
+                    ),
+                    default=0,
+                ),
+            )
+            target_duration_seconds = ceil(requested_timeline_frames / 30)
+            plan = ProductionPlanner().create_plan(
                 title=request["title"],
                 script=request["script"],
                 profile=request["profile"],
-                audio_tracks=audio_tracks,
-                narration_duration_frames=narration_frames,
+                target_duration_seconds=target_duration_seconds,
             )
+            props = build_video_props_from_plan(plan, audio_tracks)
             if props["audioTracks"]:
                 audio_tracks, staged_audio_dir = stage_audio_assets(
                     props["audioTracks"],
