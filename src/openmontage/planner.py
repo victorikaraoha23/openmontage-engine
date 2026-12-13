@@ -1,8 +1,7 @@
 """Validated production planning contracts and a deterministic baseline provider."""
 
 import re
-from collections.abc import Protocol
-from typing import Literal
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
