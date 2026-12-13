@@ -127,3 +127,16 @@ def test_stage_audio_assets_rejects_symlinks_outside_asset_root(tmp_path):
             tmp_path / "public",
             "job-123",
         )
+
+
+
+def test_build_video_props_extends_final_scene_to_fit_narration():
+    props = build_video_props(
+        "Narrated test",
+        "One sentence.",
+        "portrait",
+        narration_duration_frames=420,
+    )
+
+    assert sum(scene["durationInFrames"] for scene in props["scenes"]) == 420
+    assert props["scenes"][-1]["durationInFrames"] == 330
