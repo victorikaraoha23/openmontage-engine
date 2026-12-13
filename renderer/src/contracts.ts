@@ -15,7 +15,23 @@ export type TextSceneSpec = {
   text: string;
 };
 
-export type SceneSpec = TitleSceneSpec | TextSceneSpec;
+export type InkStrokeSpec = {
+  id: string;
+  path: string;
+  stroke: string;
+  strokeWidth: number;
+  startFrame?: number;
+};
+
+export type InkSceneSpec = {
+  id: string;
+  type: "ink";
+  durationInFrames: number;
+  title?: string;
+  strokes: InkStrokeSpec[];
+};
+
+export type SceneSpec = TitleSceneSpec | TextSceneSpec | InkSceneSpec;
 
 export type VideoProps = {
   scenes: SceneSpec[];
@@ -45,6 +61,37 @@ export const getTotalDurationInFrames = (scenes: SceneSpec[]): number => {
 
     if (scene.type === "text" && !scene.text.trim()) {
       throw new Error(`Text scene "${scene.id}" must have text.`);
+    }
+
+    if (scene.type === "ink") {
+      if (scene.title !== undefined && !scene.title.trim()) {
+        throw new Error(`Ink scene "${scene.id}" title must not be blank.`);
+      }
+      if (scene.strokes.length === 0) {
+        throw new Error(`Ink scene "${scene.id}" must contain at least one stroke.`);
+      }
+
+      const strokeIds = new Set<string>();
+      for (const stroke of scene.strokes) {
+        if (!stroke.id.trim() || strokeIds.has(stroke.id)) {
+          throw new Error(`Ink scene "${scene.id}" stroke IDs must be non-empty and unique.`);
+        }
+        if (!stroke.path.trim() || !stroke.stroke.trim()) {
+          throw new Error(`Ink stroke "${stroke.id}" requires a path and stroke color.`);
+        }
+        if (!Number.isFinite(stroke.strokeWidth) || stroke.strokeWidth <= 0) {
+          throw new Error(`Ink stroke "${stroke.id}" must have a positive strokeWidth.`);
+        }
+        if (
+          stroke.startFrame !== undefined &&
+          (!Number.isInteger(stroke.startFrame) ||
+            stroke.startFrame < 0 ||
+            stroke.startFrame >= scene.durationInFrames)
+        ) {
+          throw new Error(`Ink stroke "${stroke.id}" startFrame must be within its scene.`);
+        }
+        strokeIds.add(stroke.id);
+      }
     }
 
     ids.add(scene.id);
