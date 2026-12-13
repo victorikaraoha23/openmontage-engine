@@ -45,6 +45,11 @@ def test_job_moves_from_queued_to_succeeded_with_mp4_artifact(tmp_path):
     assert completed["artifact_path"] == f"artifacts/{created['id']}/video.mp4"
     assert (tmp_path / completed["artifact_path"]).read_bytes() == b"fake-mp4"
 
+    artifact_response = client.get(f"/v1/jobs/{created['id']}/artifact")
+    assert artifact_response.status_code == 200
+    assert artifact_response.headers["content-type"] == "video/mp4"
+    assert artifact_response.content == b"fake-mp4"
+
 
 def test_queued_job_can_be_cancelled(tmp_path):
     database_path = tmp_path / "engine.sqlite3"
@@ -233,3 +238,40 @@ def test_worker_removes_partial_video_when_renderer_fails(tmp_path):
     assert result["status"] == "failed"
     assert not output_path.exists()
     assert not output_path.with_name("qa-report.json").exists()
+
+def test_remote_api_requests_require_bearer_token(tmp_path):
+    app = create_app(tmp_path / "engine.sqlite3", api_key="test-secret")
+    client = TestClient(app, client=("203.0.113.10", 12345))
+
+    denied = client.post(
+        "/v1/jobs",
+        json={"title": "Remote", "script": "A sentence."},
+    )
+    assert denied.status_code == 401
+
+    accepted = client.post(
+        "/v1/jobs",
+        headers={"Authorization": "Bearer test-secret"},
+        json={"title": "Remote", "script": "A sentence."},
+    )
+    assert accepted.status_code == 202
+
+
+def test_unconfigured_api_key_rejects_non_loopback_clients(tmp_path):
+    app = create_app(tmp_path / "engine.sqlite3", api_key="")
+    client = TestClient(app, client=("203.0.113.10", 12345))
+
+    response = client.get("/v1/jobs/unknown")
+    assert response.status_code == 401
+
+
+def test_artifact_download_requires_successful_job(tmp_path):
+    app = create_app(tmp_path / "engine.sqlite3")
+    client = TestClient(app)
+
+    created = client.post(
+        "/v1/jobs",
+        json={"title": "Pending", "script": "Not rendered yet."},
+    ).json()
+    response = client.get(f"/v1/jobs/{created['id']}/artifact")
+    assert response.status_code == 409
