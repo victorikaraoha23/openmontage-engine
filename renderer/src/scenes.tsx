@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import type { SceneSpec } from "./contracts";
+import { CharacterActor } from "./characters";
 import { LineArtWalker } from "./line-art/LineArtWalker";
 
 type SceneProps = { scene: SceneSpec; portrait: boolean };
@@ -69,5 +70,16 @@ const MotionSceneFrame: React.FC<MotionSceneFrameProps> = ({
 export const SceneRenderer: React.FC<SceneProps> = ({ scene, portrait }) => {
   if (scene.type === "title") return <MotionSceneFrame durationInFrames={scene.durationInFrames} headline={scene.title} body={scene.subtitle} portrait={portrait} headlineFontSize={portrait ? 92 : 104} />;
   if (scene.type === "line-art") return <LineArtWalker durationInFrames={scene.durationInFrames} title={scene.title} gaitKind={scene.gait} accent={scene.accent} />;
+  if (scene.type === "character") {
+    return (
+      <CharacterActor
+        durationInFrames={scene.durationInFrames}
+        action={scene.action}
+        expression={scene.expression ?? "neutral"}
+        accent={scene.accent ?? "#9b83ff"}
+        title={scene.title}
+      />
+    );
+  }
   return <MotionSceneFrame durationInFrames={scene.durationInFrames} headline={scene.text} portrait={portrait} headlineFontSize={portrait ? 62 : 68} />;
 };
