@@ -64,6 +64,13 @@ class LocalWorker:
                     speed=narration["speed"],
                 )
                 narration_frames = ceil(result.duration_seconds * 30)
+                if narration_frames > 108_000:
+                    raise ValueError("Generated narration exceeds the 60-minute job limit.")
+                fade_in_frames = min(narration["fade_in_frames"], narration_frames)
+                fade_out_frames = min(
+                    narration["fade_out_frames"],
+                    narration_frames - fade_in_frames,
+                )
                 audio_tracks.append(
                     {
                         "kind": "narration",
@@ -72,8 +79,8 @@ class LocalWorker:
                         "duration_in_frames": narration_frames,
                         "volume": narration["volume"],
                         "loop": False,
-                        "fade_in_frames": narration["fade_in_frames"],
-                        "fade_out_frames": narration["fade_out_frames"],
+                        "fade_in_frames": fade_in_frames,
+                        "fade_out_frames": fade_out_frames,
                     }
                 )
 
