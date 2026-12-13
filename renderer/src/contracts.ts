@@ -86,7 +86,10 @@ export const validateAudioTracks = (
   videoDurationInFrames: number,
 ): void => {
   for (const track of tracks) {
-    if (!["narration", "music", "sfx"].includes(track.kind)) {\n      throw new Error("Audio track kind is unsupported.");\n    }\n    if (!track.src.trim()) throw new Error("Audio track source must not be blank.");
+    if (!["narration", "music", "sfx"].includes(track.kind)) {
+      throw new Error("Audio track kind is unsupported.");
+    }
+    if (!track.src.trim()) throw new Error("Audio track source must not be blank.");
     if (!Number.isInteger(track.startFrame) || track.startFrame < 0) {
       throw new Error("Audio track startFrame must be a non-negative integer.");
     }
