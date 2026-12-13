@@ -106,8 +106,18 @@ export const getTotalDurationInFrames = (scenes: SceneSpec[]): number => {
       }
     }
     if (scene.type === "blender-sequence") {
-      if (!scene.srcPattern.includes("{frame}")) {
-        throw new Error("Blender sequence srcPattern must contain {frame}.");
+      if (
+        !scene.srcPattern.includes("{frame}") ||
+        scene.srcPattern.split("{frame}").length !== 2
+      ) {
+        throw new Error("Blender sequence srcPattern must contain exactly one {frame} token.");
+      }
+      if (
+        scene.srcPattern.startsWith("/") ||
+        scene.srcPattern.includes("\\") ||
+        scene.srcPattern.split("/").includes("..")
+      ) {
+        throw new Error("Blender sequence srcPattern must stay inside the Remotion public directory.");
       }
       if (!Number.isInteger(scene.frameStart) || scene.frameStart < 1) {
         throw new Error("Blender sequence frameStart must be positive.");
