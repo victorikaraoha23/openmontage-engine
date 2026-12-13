@@ -24,7 +24,50 @@ def test_rule_based_planner_creates_complete_timed_storyboard() -> None:
     assert len(plan.scenes) == 2
     assert sum(scene.duration_in_frames for scene in plan.scenes) == 300
     assert " ".join(scene.narration for scene in plan.scenes) == script
-    assert all(scene.visual_system == "text" for scene in plan.scenes)
+    assert plan.scenes[0].visual_system == "line-art"
+    assert plan.scenes[1].visual_system == "text"
+
+
+def test_rule_based_planner_selects_visual_systems_deterministically() -> None:
+    script = (
+        "A quiet mind at rest. "
+        "Why does the memory keep replaying? "
+        "Suddenly everything changes. "
+        "You have to run from the noise. "
+        "Welcome, friends, to a new way of thinking."
+    )
+    planner = ProductionPlanner()
+    plan = planner.create_plan(
+        title="Visual selection",
+        script=script,
+        target_duration_seconds=25,
+    )
+    again = planner.create_plan(
+        title="Visual selection",
+        script=script,
+        target_duration_seconds=25,
+    )
+
+    assert [scene.visual_system for scene in plan.scenes] == [
+        "line-art",
+        "character",
+        "character",
+        "character",
+        "character",
+    ]
+    assert [scene.character_action for scene in plan.scenes[1:]] == [
+        "think",
+        "idle",
+        "run",
+        "wave",
+    ]
+    assert [scene.character_expression for scene in plan.scenes[1:]] == [
+        "neutral",
+        "surprised",
+        "neutral",
+        "happy",
+    ]
+    assert plan == again
 
 
 def test_planner_caps_scene_count_without_losing_script() -> None:

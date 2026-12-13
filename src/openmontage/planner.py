@@ -101,8 +101,77 @@ def _normalize_script(script: str) -> str:
     return " ".join(script.split())
 
 
+_MOTION_WORDS = frozenset({
+    "walk", "walking", "walked", "run", "running", "ran", "journey", "move",
+    "moving", "moved", "path", "step", "steps", "leave", "leaving", "go",
+    "going", "went", "follow", "following",
+})
+_RUN_WORDS = frozenset({
+    "run", "running", "ran", "chase", "chasing", "escape", "flee", "rush",
+    "hurried", "hurry",
+})
+_WAVE_WORDS = frozenset({
+    "hello", "welcome", "greet", "greeting", "wave", "goodbye", "together",
+    "friend", "friends", "share", "sharing", "celebrate", "joy", "happy",
+})
+_POINT_WORDS = frozenset({
+    "look", "looking", "see", "seeing", "notice", "watch", "observe", "here",
+    "focus", "attention", "this", "these", "that",
+})
+_THINK_WORDS = frozenset({
+    "think", "thinking", "thought", "thoughts", "mind", "wonder", "wondering",
+    "remember", "remembering", "memory", "memories", "feel", "feeling",
+    "feelings", "why", "how", "overthink", "overthinking", "worry",
+    "worrying", "afraid", "fear", "dream", "dreams", "imagine",
+})
+_SURPRISE_WORDS = frozenset({
+    "suddenly", "shock", "shocked", "realize", "realized", "realizing",
+    "discover", "discovered", "unexpected", "surprise", "surprised", "reveal",
+})
+
+
+def _select_visual(
+    sentence: str,
+    index: int,
+) -> tuple[AnimationSystem, CharacterAction | None, CharacterExpression | None, str]:
+    """Deterministically choose a visual system for one sentence.
+
+    The opening scene always uses the ink line-art walker as the channel
+    signature. Later scenes are chosen by keyword families; the mapping is a
+    pure function of the sentence text so the same script always produces the
+    same storyboard.
+    """
+    words = set(re.findall(r"[a-z']+", sentence.lower()))
+
+    if index == 0:
+        description = "Ink figure walks in to open the story."
+        return "line-art", None, None, description
+
+    if words & _SURPRISE_WORDS:
+        description = "Ink figure reacts with surprise."
+        return "character", "idle", "surprised", description
+    if words & _RUN_WORDS:
+        description = "Ink figure runs to show urgency."
+        return "character", "run", "neutral", description
+    if words & _MOTION_WORDS:
+        description = "Ink figure walks to show motion."
+        return "character", "walk", "neutral", description
+    if words & _WAVE_WORDS:
+        description = "Ink figure waves in greeting."
+        return "character", "wave", "happy", description
+    if words & _POINT_WORDS:
+        description = "Ink figure points out the key detail."
+        return "character", "point", "neutral", description
+    if words & _THINK_WORDS:
+        description = "Ink figure pauses in thought."
+        return "character", "think", "neutral", description
+
+    description = "Kinetic typography presents the key idea."
+    return "text", None, None, description
+
+
 class RuleBasedPlanningProvider:
-    """Deterministic fallback provider; it deliberately selects safe text scenes only."""
+    """Deterministic provider that selects ink animation or kinetic typography per sentence."""
 
     def create_plan(
         self,
@@ -140,13 +209,19 @@ class RuleBasedPlanningProvider:
             "target_duration_frames": target_frames,
             "scenes": [
                 {
+                    **(
+                        {"character_action": action, "character_expression": expression}
+                        if system == "character"
+                        else {}
+                    ),
                     "id": f"scene-{index:02d}",
                     "narration": sentence,
                     "duration_in_frames": durations[index - 1],
-                    "visual_system": "text",
-                    "visual_description": f"Present the key idea: {sentence}",
+                    "visual_system": system,
+                    "visual_description": description,
                 }
                 for index, sentence in enumerate(sentences, start=1)
+                for system, action, expression, description in [_select_visual(sentence, index - 1)]
             ],
         }
 
