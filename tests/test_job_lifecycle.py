@@ -127,3 +127,109 @@ def test_worker_records_cancellation_during_render(tmp_path):
     )
     assert worker.process_once() is True
     assert client.get(f"/v1/jobs/{created['id']}").json()["status"] == "cancelled"
+
+
+def _narrated_job(client):
+    return client.post(
+        "/v1/jobs",
+        json={
+            "title": "Narrated job",
+            "script": "Narration must be cleaned up.",
+            "narration": {"lang_code": "a", "voice": "af_heart", "speed": 1.0},
+        },
+    ).json()
+
+
+def test_worker_checks_cancellation_after_tts_and_cleans_generated_audio(tmp_path):
+    class CancellingTTS:
+        def synthesize(self, text, output_path, **kwargs):
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_bytes(b"partial-wav")
+            store.request_cancel(job_id)
+            from openmontage.tts import SynthesisResult
+
+            return SynthesisResult(output_path, 1.0, 24_000)
+
+    database_path = tmp_path / "engine.sqlite3"
+    client = TestClient(create_app(database_path))
+    created = _narrated_job(client)
+    job_id = created["id"]
+    store = JobStore(database_path)
+    worker = LocalWorker(
+        store, tmp_path / "artifacts", FakeRenderer(), CancellingTTS()
+    )
+
+    assert worker.process_once() is True
+    result = client.get(f"/v1/jobs/{job_id}").json()
+    assert result["status"] == "cancelled"
+    assert not (tmp_path / "audio" / "generated" / f"{job_id}.wav").exists()
+    assert not (tmp_path / "artifacts" / job_id / "video.mp4").exists()
+
+
+def test_worker_cleans_generated_audio_after_tts_failure(tmp_path):
+    class BrokenTTS:
+        def synthesize(self, text, output_path, **kwargs):
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_bytes(b"partial-wav")
+            raise RuntimeError("tts failed")
+
+    database_path = tmp_path / "engine.sqlite3"
+    client = TestClient(create_app(database_path))
+    created = _narrated_job(client)
+    job_id = created["id"]
+    worker = LocalWorker(
+        JobStore(database_path), tmp_path / "artifacts", FakeRenderer(), BrokenTTS()
+    )
+
+    assert worker.process_once() is True
+    result = client.get(f"/v1/jobs/{job_id}").json()
+    assert result["status"] == "failed"
+    assert "tts failed" in result["error"]
+    assert not (tmp_path / "audio" / "generated" / f"{job_id}.wav").exists()
+
+
+def test_cancellation_wins_if_tts_fails_after_cancel_request(tmp_path):
+    class CancellingBrokenTTS:
+        def synthesize(self, text, output_path, **kwargs):
+            store.request_cancel(job_id)
+            raise RuntimeError("tts interrupted")
+
+    database_path = tmp_path / "engine.sqlite3"
+    client = TestClient(create_app(database_path))
+    created = _narrated_job(client)
+    job_id = created["id"]
+    store = JobStore(database_path)
+    worker = LocalWorker(
+        store, tmp_path / "artifacts", FakeRenderer(), CancellingBrokenTTS()
+    )
+
+    assert worker.process_once() is True
+    result = client.get(f"/v1/jobs/{job_id}").json()
+    assert result["status"] == "cancelled"
+    assert result["error"] is None
+
+
+def test_worker_removes_partial_video_when_renderer_fails(tmp_path):
+    class PartialRenderer:
+        def render(self, props, output_path, is_cancelled):
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_bytes(b"partial-mp4")
+            raise RuntimeError("encoding failed")
+
+    database_path = tmp_path / "engine.sqlite3"
+    client = TestClient(create_app(database_path))
+    created = client.post(
+        "/v1/jobs",
+        json={"title": "Partial render", "script": "A sentence."},
+    ).json()
+    output_path = tmp_path / "artifacts" / created["id"] / "video.mp4"
+
+    worker = LocalWorker(
+        JobStore(database_path), tmp_path / "artifacts", PartialRenderer()
+    )
+    assert worker.process_once() is True
+
+    result = client.get(f"/v1/jobs/{created['id']}").json()
+    assert result["status"] == "failed"
+    assert not output_path.exists()
+    assert not output_path.with_name("qa-report.json").exists()
