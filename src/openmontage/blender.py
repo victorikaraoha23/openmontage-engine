@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -68,15 +69,30 @@ class BlenderRenderer:
             raise BlenderRenderError(f"Bundled Blender script is missing: {script}")
 
         command = [
-            blender, "--background", str(blend_file), "--python", str(script), "--",
-            "--output-prefix", str(prefix), "--frame-start", str(frame_start),
-            "--frame-end", str(frame_end), "--fps", str(fps),
-            "--width", str(width), "--height", str(height),
-            "--transparent", "true" if transparent else "false",
+            blender,
+            "--background",
+            str(blend_file),
+            "--python",
+            str(script),
+            "--",
+            "--output-prefix",
+            str(prefix),
+            "--frame-start",
+            str(frame_start),
+            "--frame-end",
+            str(frame_end),
+            "--fps",
+            str(fps),
+            "--width",
+            str(width),
+            "--height",
+            str(height),
+            "--transparent",
+            "true" if transparent else "false",
         ]
-        process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + self.timeout_seconds
-        try:
+        with tempfile.TemporaryFile() as log_file:
+            process = subprocess.Popen(command, stdout=log_file, stderr=subprocess.STDOUT)
             while process.poll() is None:
                 if is_cancelled():
                     self._stop(process)
@@ -88,15 +104,23 @@ class BlenderRenderer:
                     )
                 time.sleep(self.poll_interval)
             if process.returncode != 0:
+                log_file.seek(0)
+                output = log_file.read().decode("utf-8", errors="replace")
                 raise BlenderRenderError(
-                    f"Blender exited with code {process.returncode}; inspect Blender's console output."
+                    f"Blender exited with code {process.returncode}.\\n{output[-4000:]}"
                 )
-        finally:
 
-        frames = [output_dir / f"frame_{frame:04d}.png" for frame in range(frame_start, frame_end + 1)]
-        missing = [path.name for path in frames if not path.is_file() or path.stat().st_size == 0]
+        frames = [
+            output_dir / f"frame_{frame:04d}.png"
+            for frame in range(frame_start, frame_end + 1)
+        ]
+        missing = [
+            path.name for path in frames if not path.is_file() or path.stat().st_size == 0
+        ]
         if missing:
-            raise BlenderRenderError(f"Blender did not produce expected frames: {', '.join(missing[:8])}")
+            raise BlenderRenderError(
+                f"Blender did not produce expected frames: {', '.join(missing[:8])}"
+            )
         return frames
 
     def _stop(self, process: subprocess.Popen[bytes]) -> None:
