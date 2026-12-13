@@ -1,21 +1,30 @@
 """Validated production planning contracts and a deterministic baseline provider."""
 
 import re
+import zlib
 from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from openmontage.contracts import RenderProfile
 
-AnimationSystem = Literal["text", "line-art", "character", "lottie", "blender-sequence"]
+AnimationSystem = Literal["text", "line-art", "character", "lottie", "peep", "blender-sequence"]
 CharacterAction = Literal["idle", "walk", "run", "wave", "point", "think"]
 CharacterExpression = Literal["neutral", "happy", "surprised"]
 EnvironmentSetting = Literal["room", "city", "nature", "sky", "space"]
 EnvironmentTime = Literal["day", "dusk", "night"]
+PeepPose = Literal["bust", "standing"]
 
 MAX_SCENES = 12
 FPS = 30
 MAX_DURATION_FRAMES = 108_000
+
+PEEP_CHARACTERS = frozenset({
+    "peep-3", "peep-23", "peep-41", "peep-58", "peep-70",
+    "peep-standing-1", "peep-standing-8", "peep-standing-15", "peep-standing-22",
+})
+_PEEP_BUSTS = ("peep-3", "peep-23", "peep-41", "peep-58", "peep-70")
+_PEEP_STANDING = ("peep-standing-1", "peep-standing-8", "peep-standing-15", "peep-standing-22")
 
 LOTTIE_ICONS = frozenset({
     "activity", "alertTriangle", "arrowRight", "bookOpen", "bookmark", "camera",
@@ -40,6 +49,8 @@ class ScenePlan(BaseModel):
     character_action: CharacterAction | None = None
     character_expression: CharacterExpression | None = None
     lottie_icon: str | None = Field(default=None, max_length=40)
+    peep_character: str | None = Field(default=None, max_length=40)
+    peep_pose: PeepPose | None = None
     environment_setting: EnvironmentSetting | None = None
     environment_time: EnvironmentTime | None = None
     blender_asset_pattern: str | None = Field(default=None, max_length=240)
@@ -59,6 +70,14 @@ class ScenePlan(BaseModel):
                 raise ValueError(f"Unknown lottie icon: {self.lottie_icon!r}.")
         elif self.lottie_icon is not None:
             raise ValueError("lottie_icon is only valid for lottie scenes.")
+
+        if self.visual_system == "peep":
+            if self.peep_character is None or self.peep_pose is None:
+                raise ValueError("Peep scenes require peep_character and peep_pose.")
+            if self.peep_character not in PEEP_CHARACTERS:
+                raise ValueError(f"Unknown peep character: {self.peep_character!r}.")
+        elif self.peep_character is not None or self.peep_pose is not None:
+            raise ValueError("peep_character and peep_pose are only valid for peep scenes.")
 
         if (self.environment_setting is None) != (self.environment_time is None):
             raise ValueError("Environment setting and time must be provided together.")
@@ -185,6 +204,29 @@ _DAY_WORDS = frozenset({
     "morning", "dawn", "sunrise", "day", "noon", "bright", "sunlight",
     "sunshine",
 })
+
+_PEEP_BODY_WORDS = frozenset({
+    "stands", "standing", "stood", "outside", "street", "streets", "sidewalk",
+    "walks", "walking", "door", "doors", "window", "windows", "reaches",
+    "opens", "open", "closes", "closed", "city", "crowd", "people", "someone",
+    "somebody",
+})
+_PEEP_FACE_WORDS = frozenset({
+    "she", "her", "hers", "he", "him", "his", "man", "woman", "girl", "boy",
+    "person", "maya", "sits", "sit", "sitting", "sat", "desk", "notebook",
+    "grandmother", "narrator", "writer", "thinks", "replays", "whispers",
+    "smiles", "smiled", "sighs", "sighed",
+})
+
+
+def _select_peep(sentence: str) -> tuple[str, PeepPose]:
+    """Deterministically pick a hand-drawn character and pose for a sentence."""
+    words = set(re.findall(r"[a-z']+", sentence.lower()))
+    pose: PeepPose = "standing" if words & _PEEP_BODY_WORDS else "bust"
+    catalog = _PEEP_STANDING if pose == "standing" else _PEEP_BUSTS
+    character = catalog[zlib.crc32(sentence.encode("utf-8")) % len(catalog)]
+    return character, pose
+
 
 _LOTTIE_KEYWORDS: list[tuple[frozenset[str], str]] = [
     (frozenset({
@@ -362,6 +404,8 @@ def _select_visual(
     EnvironmentSetting,
     EnvironmentTime,
     str | None,
+    str | None,
+    PeepPose | None,
 ]:
     """Deterministically choose a visual system and environment for one sentence.
 
@@ -376,34 +420,42 @@ def _select_visual(
 
     if index == 0:
         description = "Ink figure walks in to open the story."
-        return "line-art", None, None, description, setting, time_of_day, None
+        return "line-art", None, None, description, setting, time_of_day, None, None, None
 
     if words & _SURPRISE_WORDS:
         description = "Ink figure reacts with surprise."
-        return "character", "idle", "surprised", description, setting, time_of_day, None
+        return "character", "idle", "surprised", description, setting, time_of_day, None, None, None
     if words & _RUN_WORDS:
         description = "Ink figure runs to show urgency."
-        return "character", "run", "neutral", description, setting, time_of_day, None
+        return "character", "run", "neutral", description, setting, time_of_day, None, None, None
     if words & _MOTION_WORDS:
         description = "Ink figure walks to show motion."
-        return "character", "walk", "neutral", description, setting, time_of_day, None
+        return "character", "walk", "neutral", description, setting, time_of_day, None, None, None
     if words & _WAVE_WORDS:
         description = "Ink figure waves in greeting."
-        return "character", "wave", "happy", description, setting, time_of_day, None
+        return "character", "wave", "happy", description, setting, time_of_day, None, None, None
     if words & _POINT_WORDS:
         description = "Ink figure points out the key detail."
-        return "character", "point", "neutral", description, setting, time_of_day, None
+        return "character", "point", "neutral", description, setting, time_of_day, None, None, None
     if words & _THINK_WORDS:
         description = "Ink figure pauses in thought."
-        return "character", "think", "neutral", description, setting, time_of_day, None
+        return "character", "think", "neutral", description, setting, time_of_day, None, None, None
+
+    if words & _PEEP_BODY_WORDS or words & _PEEP_FACE_WORDS:
+        peep_character, peep_pose = _select_peep(sentence)
+        description = f"Hand-drawn character ({peep_character}) acts out the moment."
+        return (
+            "peep", None, None, description, setting, time_of_day,
+            None, peep_character, peep_pose,
+        )
 
     for icon_words, icon in _LOTTIE_KEYWORDS:
         if words & icon_words:
             description = f"Motion-graphic icon ({icon}) punctuates the idea."
-            return "lottie", None, None, description, setting, time_of_day, icon
+            return "lottie", None, None, description, setting, time_of_day, icon, None, None
 
     description = "Kinetic typography presents the key idea."
-    return "text", None, None, description, setting, time_of_day, None
+    return "text", None, None, description, setting, time_of_day, None, None, None
 
 
 class RuleBasedPlanningProvider:
@@ -451,6 +503,11 @@ class RuleBasedPlanningProvider:
                         else {}
                     ),
                     **({"lottie_icon": icon} if system == "lottie" else {}),
+                    **(
+                        {"peep_character": peep_character, "peep_pose": peep_pose}
+                        if system == "peep"
+                        else {}
+                    ),
                     "environment_setting": environment_setting,
                     "environment_time": environment_time,
                     "id": f"scene-{index:02d}",
@@ -461,7 +518,7 @@ class RuleBasedPlanningProvider:
                 }
                 for index, sentence in enumerate(sentences, start=1)
                 for system, action, expression, description,
-                environment_setting, environment_time, icon
+                environment_setting, environment_time, icon, peep_character, peep_pose
                 in [_select_visual(sentence, index - 1, title)]
             ],
         }

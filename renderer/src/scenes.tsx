@@ -7,6 +7,7 @@ import { LineArtWalker } from "./line-art/LineArtWalker";
 import { ENVIRONMENT_GROUND_FRACTIONS, EnvironmentLayer } from "./environments/InkEnvironment";
 import { environmentPalette } from "./environments/palettes";
 import { LottieIconScene } from "./lottie/LottieIconScene";
+import { PeepScene } from "./peeps/PeepScene";
 
 type SceneProps = { scene: SceneSpec; portrait: boolean };
 
@@ -14,6 +15,7 @@ const GROUND_BY_TYPE: Record<string, number> = {
   "line-art": ENVIRONMENT_GROUND_FRACTIONS.lineArt,
   character: ENVIRONMENT_GROUND_FRACTIONS.character,
   lottie: ENVIRONMENT_GROUND_FRACTIONS.lineArt,
+  peep: ENVIRONMENT_GROUND_FRACTIONS.lineArt,
   text: ENVIRONMENT_GROUND_FRACTIONS.text,
 };
 
@@ -148,6 +150,7 @@ export const SceneRenderer: React.FC<SceneProps> = ({ scene, portrait }) => {
     if (scene.type === "title") return <MotionSceneFrame durationInFrames={scene.durationInFrames} headline={scene.title} body={scene.subtitle} portrait={portrait} headlineFontSize={portrait ? 92 : 104} />;
     if (scene.type === "line-art") return <LineArtWalker durationInFrames={scene.durationInFrames} title={scene.title} gaitKind={scene.gait} accent={scene.accent} environment={environment} />;
     if (scene.type === "lottie") return <LottieIconScene durationInFrames={scene.durationInFrames} icon={scene.icon} title={scene.title} environment={environment} />;
+    if (scene.type === "peep") return <PeepScene durationInFrames={scene.durationInFrames} character={scene.character} pose={scene.pose} title={scene.title} environment={environment} />;
     if (scene.type === "character") {
       return (
         <CharacterActor

@@ -283,3 +283,55 @@ def test_lottie_scene_requires_known_icon() -> None:
             visual_description="Show it.",
             lottie_icon="clock",
         )
+
+
+def test_rule_based_planner_selects_peep_characters_from_keywords() -> None:
+    script = (
+        "The story opens at night. "
+        "She sits at her desk replaying the day. "
+        "Then he stands by the window and breathes."
+    )
+    plan = ProductionPlanner().create_plan(
+        title="Peep test",
+        script=script,
+        target_duration_seconds=20,
+    )
+
+    assert plan.scenes[1].visual_system == "peep"
+    assert plan.scenes[1].peep_pose == "bust"
+    assert plan.scenes[1].peep_character in {
+        "peep-3", "peep-23", "peep-41", "peep-58", "peep-70",
+    }
+    assert plan.scenes[2].visual_system == "peep"
+    assert plan.scenes[2].peep_pose == "standing"
+
+
+def test_peep_scene_requires_registered_character_and_pose() -> None:
+    with pytest.raises(ValidationError, match="require peep_character"):
+        ScenePlan(
+            id="scene-01",
+            narration="A sentence.",
+            duration_in_frames=60,
+            visual_system="peep",
+            visual_description="Show a character.",
+        )
+    with pytest.raises(ValidationError, match="Unknown peep character"):
+        ScenePlan(
+            id="scene-01",
+            narration="A sentence.",
+            duration_in_frames=60,
+            visual_system="peep",
+            visual_description="Show a character.",
+            peep_character="peep-999",
+            peep_pose="bust",
+        )
+    with pytest.raises(ValidationError, match="only valid for peep"):
+        ScenePlan(
+            id="scene-01",
+            narration="A sentence.",
+            duration_in_frames=60,
+            visual_system="text",
+            visual_description="Show it.",
+            peep_character="peep-3",
+            peep_pose="bust",
+        )

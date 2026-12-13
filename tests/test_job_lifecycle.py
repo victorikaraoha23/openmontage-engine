@@ -153,7 +153,9 @@ def _narrated_job(client):
         json={
             "title": "Narrated job",
             "script": "Narration must be cleaned up.",
-            "narration": {"lang_code": "a", "voice": "af_heart", "speed": 1.0},
+            "narration": {
+                "provider": "kokoro", "lang_code": "a", "voice": "af_heart", "speed": 1.0
+            },
         },
     ).json()
 

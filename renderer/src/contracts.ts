@@ -1,5 +1,7 @@
 import type {LottieIconId} from "./lottie/icons";
 import {isLottieIconId} from "./lottie/icons";
+import type {PeepCharacterId} from "./peeps/PeepScene";
+import {isPeepCharacter, isPeepPose} from "./peeps/PeepScene";
 
 export type RenderProfile = "portrait" | "landscape" | "square";
 export type GaitKind = "walk" | "shuffle" | "run";
@@ -62,6 +64,22 @@ export type LottieSceneSpec = {
   environment?: EnvironmentSpec;
 };
 
+export type PeepSceneSpec = {
+  id: string;
+  type: "peep";
+  durationInFrames: number;
+  character: PeepCharacterId;
+  pose: "bust" | "standing";
+  title?: string;
+  environment?: EnvironmentSpec;
+};
+
+export type CaptionCue = {
+  text: string;
+  startFrame: number;
+  durationInFrames: number;
+};
+
 export type AudioTrackSpec = {
   kind: AudioKind;
   src: string;
@@ -90,6 +108,7 @@ export type SceneSpec =
   | LineArtSceneSpec
   | CharacterSceneSpec
   | LottieSceneSpec
+  | PeepSceneSpec
   | BlenderSequenceSceneSpec;
 
 export type VideoProps = {
@@ -97,6 +116,8 @@ export type VideoProps = {
   scenes: SceneSpec[];
   profile: RenderProfile;
   audioTracks?: AudioTrackSpec[];
+  captions?: CaptionCue[];
+  chrome?: boolean;
 };
 
 export const getTotalDurationInFrames = (scenes: SceneSpec[]): number => {
@@ -161,8 +182,19 @@ export const getTotalDurationInFrames = (scenes: SceneSpec[]): number => {
         throw new Error(`Lottie scene "${scene.id}" title must not be blank.`);
       }
     }
+    if (scene.type === "peep") {
+      if (!isPeepCharacter(scene.character)) {
+        throw new Error(`Peep scene "${scene.id}" uses an unsupported character "${scene.character}".`);
+      }
+      if (!isPeepPose(scene.pose)) {
+        throw new Error(`Peep scene "${scene.id}" has an unsupported pose "${scene.pose}".`);
+      }
+      if (scene.title !== undefined && !scene.title.trim()) {
+        throw new Error(`Peep scene "${scene.id}" title must not be blank.`);
+      }
+    }
     if (scene.type === "character") {
-      if (scene.character !== "line-figure") {
+      if ((scene.character as string) !== "line-figure") {
         throw new Error(`Character scene "${scene.id}" uses an unsupported character.`);
       }
       if (!["idle", "walk", "run", "wave", "point", "think"].includes(scene.action)) {
@@ -182,6 +214,31 @@ export const getTotalDurationInFrames = (scenes: SceneSpec[]): number => {
     total += scene.durationInFrames;
   }
   return total;
+};
+
+export const validateCaptionCues = (
+  cues: CaptionCue[],
+  videoDurationInFrames: number,
+): void => {
+  let previousEnd = -1;
+  for (const cue of cues) {
+    if (!cue.text.trim() || cue.text.length > 200) {
+      throw new Error("Caption cues require readable text of at most 200 characters.");
+    }
+    if (!Number.isInteger(cue.startFrame) || cue.startFrame < 0) {
+      throw new Error("Caption cue startFrame must be a non-negative integer.");
+    }
+    if (!Number.isInteger(cue.durationInFrames) || cue.durationInFrames < 1) {
+      throw new Error("Caption cue durationInFrames must be a positive integer.");
+    }
+    if (cue.startFrame + cue.durationInFrames > videoDurationInFrames) {
+      throw new Error(`Caption cue "${cue.text}" extends beyond the video timeline.`);
+    }
+    if (cue.startFrame < previousEnd) {
+      throw new Error("Caption cues must be ordered and must not overlap.");
+    }
+    previousEnd = cue.startFrame + cue.durationInFrames;
+  }
 };
 
 export const validateAudioTracks = (
