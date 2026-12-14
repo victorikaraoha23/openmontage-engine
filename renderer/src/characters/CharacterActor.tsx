@@ -1,7 +1,9 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
-import { gait } from "../line-art/gait";
-import type { CharacterAction, CharacterExpression } from "./types";
+import Peep from "react-peeps";
+import type { StandingPoseType, FaceType } from "react-peeps";
+import type { EnvironmentSpec } from "../environments/palettes";
+import type { CharacterAction, CharacterExpression, SpeechCue } from "./types";
 
 export type CharacterActorProps = {
   durationInFrames: number;
@@ -9,82 +11,156 @@ export type CharacterActorProps = {
   expression: CharacterExpression;
   accent: string;
   title?: string;
+  environment?: EnvironmentSpec;
+  speech?: SpeechCue[];
 };
 
-const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+const INK = "#241f18";
+
+const BODY_BY_ACTION: Record<CharacterAction, StandingPoseType> = {
+  idle: "ShirtPantsBW",
+  talk: "ShirtPantsBW",
+  walk: "WalkingBW",
+  run: "WalkingBW",
+  wave: "RoboDanceBW",
+  point: "PointingFingerBW",
+  think: "CrossedArmsBW",
+};
+
+const FACE_BY_EXPRESSION: Record<CharacterExpression, FaceType> = {
+  neutral: "Calm",
+  happy: "Smile",
+  surprised: "Awe",
+};
+
+const activeCue = (frame: number, speech: SpeechCue[] | undefined): SpeechCue | null => {
+  if (!speech || speech.length === 0) return null;
+  return speech.find((c) => frame >= c.startFrame && frame < c.startFrame + c.durationInFrames) ?? null;
+};
+
+const ThoughtBubbles: React.FC<{ frame: number; fps: number }> = ({ frame, fps }) => {
+  const appear = interpolate(frame, [6, 22], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const float = Math.sin((frame / fps) * 1.4) * 4;
+  if (appear <= 0) return null;
+  return (
+    <g opacity={appear} transform={`translate(0 ${float})`}>
+      <circle cx="205" cy="150" r="7" fill="#fffdf6" stroke={INK} strokeWidth="2" />
+      <circle cx="228" cy="122" r="10" fill="#fffdf6" stroke={INK} strokeWidth="2" />
+      <ellipse cx="266" cy="82" rx="34" ry="25" fill="#fffdf6" stroke={INK} strokeWidth="2.4" />
+      <path d="M 252 80 q 6 -7 12 0 M 270 80 q 6 -7 12 0" stroke={INK} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      <path d="M 258 90 q 8 6 16 0" stroke={INK} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+    </g>
+  );
+};
 
 export const CharacterActor: React.FC<CharacterActorProps> = ({
   durationInFrames,
   action,
   expression,
   accent,
-  title,
+  speech,
 }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
   const seconds = frame / fps;
-  const wave = Math.sin(seconds * Math.PI * 3);
-  const idleBob = Math.sin(seconds * Math.PI * 2) * 2;
-  const isMoving = action === "walk" || action === "run";
-  const gaitModel = isMoving ? gait({ kind: action === "run" ? "run" : "walk" }) : null;
-  const motion = gaitModel ? gaitModel.pose(seconds / gaitModel.period) : null;
-  const bob = motion ? motion.bob * 1.4 : idleBob;
-  const stride = motion ? (motion.feet[0].ankle[0] - motion.feet[1].ankle[0]) / 16 : wave;
-  const leftLeg = isMoving ? clamp(stride * 18, -24, 24) : action === "idle" ? 0 : wave * 3;
-  const rightLeg = -leftLeg;
-  const leftArm = action === "wave" ? -105 + wave * 13
-    : action === "point" ? -72
-      : action === "think" ? -118
-        : isMoving ? clamp(-stride * 22, -28, 28) : wave * 4;
-  const rightArm = action === "wave" ? 18
-    : action === "point" ? 78
-      : action === "think" ? 12
-        : isMoving ? clamp(stride * 22, -28, 28) : -wave * 4;
-  const opacity = interpolate(
+
+  const cue = activeCue(frame, speech);
+  const talking = cue !== null;
+  const cueEnergy = cue
+    ? Math.sin(((frame - cue.startFrame) / Math.max(1, cue.durationInFrames)) * Math.PI)
+    : 0;
+
+  const entrance = interpolate(frame, [0, Math.min(12, durationInFrames - 1)], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const exit = interpolate(
     frame,
-    [0, Math.min(10, durationInFrames / 2), Math.max(0, durationInFrames - 10), durationInFrames],
-    [0, 1, 1, 0],
+    [Math.max(0, durationInFrames - 8), durationInFrames],
+    [1, 0],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
   );
-  const mouth = expression === "happy" ? "M 91 112 Q 100 122 109 112"
-    : expression === "surprised" ? "M 100 111 m -4 0 a 4 5 0 1 0 8 0 a 4 5 0 1 0 -8 0"
-      : "M 93 115 Q 100 117 107 115";
-  const eyeY = expression === "surprised" ? 91 : 93;
+
+  const isMoving = action === "walk" || action === "run";
+  const traverseSpeed = action === "run" ? 0.32 : 0.2;
+  const progress = durationInFrames > 1 ? frame / (durationInFrames - 1) : 0;
+  const traverseX = isMoving
+    ? interpolate(progress, [0, 1], [-width * traverseSpeed, width * traverseSpeed])
+    : 0;
+
+  const strideRate = action === "run" ? 2.6 : 1.7;
+  const strideBob = isMoving ? Math.abs(Math.sin(seconds * Math.PI * strideRate)) * (action === "run" ? 9 : 6) : 0;
+  const breathe = Math.sin(seconds * Math.PI * 1.1) * 2.4;
+  const talkBob = talking ? Math.sin(seconds * Math.PI * 4.2) * 2.0 : 0;
+  const talkLean = talking ? Math.sin(seconds * Math.PI * 0.9) * 1.2 + cueEnergy * 1.6 : 0;
+
+  const bob = breathe + strideBob + talkBob;
+  const lean = isMoving ? Math.sin(seconds * Math.PI * strideRate) * 1.4 : talkLean + Math.sin(seconds * Math.PI * 0.5) * 0.8;
+
+  const figureHeight = height * (isMoving ? 0.56 : 0.6);
+  const figureWidth = figureHeight * (1400 / 3050);
+  const groundBottom = height * (1 - 0.745);
+
+  const shadowSquash = 1 - (bob / figureHeight) * 1.6;
+
+  const body = BODY_BY_ACTION[action];
+  const face = FACE_BY_EXPRESSION[expression];
 
   return (
-    <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", backgroundColor: "#f7f5ef", opacity, overflow: "hidden" }}>
-      {title ? <div style={{ position: "absolute", top: "12%", left: "9%", right: "9%", color: "#25231f", fontSize: 58, fontWeight: 750, lineHeight: 1.08 }}>{title}</div> : null}
-      <svg viewBox="0 0 200 300" role="img" aria-label={`Line Figure character: ${action}, ${expression}`} style={{ width: "58%", height: "62%", overflow: "visible" }}>
-        <ellipse cx="100" cy="270" rx="48" ry="7" fill="#25231f" opacity="0.12" />
-        <g transform={`translate(0 ${bob})`}>
-          <path d="M 100 132 L 100 210" stroke="#25231f" strokeWidth="12" strokeLinecap="round" />
-          <path d="M 100 150 Q 78 156 72 187 L 128 187 Q 122 156 100 150 Z" fill={accent} opacity="0.95" />
-          <g transform={`rotate(${leftArm} 91 151)`}>
-            <path d="M 91 151 L 65 190 L 57 216" fill="none" stroke="#25231f" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="57" cy="216" r="5" fill="#25231f" />
-          </g>
-          <g transform={`rotate(${rightArm} 109 151)`}>
-            <path d="M 109 151 L 135 190 L 143 216" fill="none" stroke="#25231f" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="143" cy="216" r="5" fill="#25231f" />
-          </g>
-          <g transform={`rotate(${leftLeg} 94 208)`}>
-            <path d="M 94 208 L 82 244 L 76 264" fill="none" stroke="#25231f" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M 76 264 L 57 266" stroke="#25231f" strokeWidth="9" strokeLinecap="round" />
-          </g>
-          <g transform={`rotate(${rightLeg} 106 208)`}>
-            <path d="M 106 208 L 118 244 L 124 264" fill="none" stroke="#25231f" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M 124 264 L 143 266" stroke="#25231f" strokeWidth="9" strokeLinecap="round" />
-          </g>
-          <circle cx="100" cy="91" r="31" fill="#fffdf8" stroke="#25231f" strokeWidth="5" />
-          <circle cx="89" cy={eyeY} r={expression === "surprised" ? 3.8 : 2.8} fill="#25231f" />
-          <circle cx="111" cy={eyeY} r={expression === "surprised" ? 3.8 : 2.8} fill="#25231f" />
-          <path d={mouth} fill="none" stroke="#25231f" strokeWidth="2.8" strokeLinecap="round" />
-          {action === "think" ? <circle cx="128" cy="55" r="8" fill={accent} /> : null}
-          {action === "point" ? <path d="M 143 216 L 165 198" fill="none" stroke={accent} strokeWidth="5" strokeLinecap="round" /> : null}
-        </g>
-      </svg>
-      <div style={{ position: "absolute", bottom: "12%", color: "#716b62", fontSize: 18, letterSpacing: 3, fontWeight: 700 }}>
-        {action.toUpperCase()} / {expression.toUpperCase()}
+    <AbsoluteFill style={{ overflow: "hidden" }}>
+      <div
+        style={{
+          position: "absolute",
+          bottom: groundBottom,
+          left: "50%",
+          width: height * 0.52,
+          height: height * 0.52,
+          transform: `translate(-50%, 0)`,
+          background: "radial-gradient(circle, rgba(255,253,246,0.30) 0%, rgba(255,253,246,0.0) 68%)",
+          borderRadius: "50%",
+          opacity: entrance * exit,
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          bottom: groundBottom - 10,
+          left: `calc(50% + ${traverseX * 0.4}px)`,
+          width: figureWidth * 0.62,
+          height: 26,
+          borderRadius: "50%",
+          background: "radial-gradient(ellipse, rgba(20,16,10,0.30), rgba(20,16,10,0) 70%)",
+          transform: `translateX(-50%) scaleX(${shadowSquash})`,
+          opacity: entrance * exit * 0.9,
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          bottom: groundBottom - 4,
+          left: "50%",
+          transform: `translate(calc(-50% + ${traverseX}px), ${-bob * entrance}px) rotate(${lean * 0.35}deg) scale(${0.97 + entrance * 0.03})`,
+          transformOrigin: "50% 100%",
+          opacity: entrance * exit,
+        }}
+      >
+        <svg
+          viewBox="0 0 340 180"
+          style={{ width: figureWidth * 0.9, height: figureWidth * 0.9 * (180 / 340), overflow: "visible", position: "absolute", left: "62%", top: 0, transform: "translateX(-50%)" }}
+        >
+          {action === "think" ? <ThoughtBubbles frame={frame} fps={fps} /> : null}
+        </svg>
+        <Peep
+          style={{ width: figureWidth, height: figureHeight, display: "block" }}
+          viewBox={{ x: "-300", y: "0", width: "1400", height: "3050" }}
+          body={body}
+          face={face}
+          hair="ShortVolumed"
+          facialHair="Chin"
+          accessory="GlassRoundThick"
+          strokeColor={INK}
+          backgroundColor={accent}
+        />
       </div>
     </AbsoluteFill>
   );

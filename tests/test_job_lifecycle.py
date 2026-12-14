@@ -14,7 +14,7 @@ class FakeRenderer:
     def render(self, props, output_path, is_cancelled):
         assert props["profile"] == "portrait"
         assert props["title"] == "Test production"
-        assert props["scenes"][0]["type"] == "text"
+        assert props["scenes"][0]["type"] == "character"
         music_tracks = [track for track in props["audioTracks"] if track["kind"] == "music"]
         assert len(music_tracks) == 1
         assert music_tracks[0]["loop"] is True
@@ -153,7 +153,9 @@ def _narrated_job(client):
         json={
             "title": "Narrated job",
             "script": "Narration must be cleaned up.",
-            "narration": {"lang_code": "a", "voice": "af_heart", "speed": 1.0},
+            "narration": {
+                "provider": "kokoro", "lang_code": "a", "voice": "af_heart", "speed": 1.0
+            },
         },
     ).json()
 

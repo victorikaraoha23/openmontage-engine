@@ -6,6 +6,7 @@ import shutil
 import time
 from pathlib import Path
 
+from openmontage.captions import WordTiming, build_caption_cues, sentence_spans
 from openmontage.planner import ProductionPlanner
 from openmontage.renderer import (
     RemotionRenderer,
@@ -14,9 +15,109 @@ from openmontage.renderer import (
     stage_audio_assets,
 )
 from openmontage.store import JobStore
-from openmontage.tts import TTSProvider
+from openmontage.tts import EdgeTTSProvider, TTSProvider
 
 logger = logging.getLogger(__name__)
+
+FPS = 30
+MIN_SCENE_FRAMES = 30
+NARRATION_TAIL_FRAMES = 45
+
+
+def _scene_starts(scenes: list) -> list[int]:
+    starts: list[int] = []
+    cursor = 0
+    for scene in scenes:
+        starts.append(cursor)
+        cursor += scene.duration_in_frames
+    return starts
+
+
+def _speech_by_scene(
+    scenes: list,
+    starts: list[int],
+    timings: list[WordTiming],
+) -> dict[str, list[dict[str, object]]]:
+    """Build scene-relative speech cues for character scenes.
+
+    A word belongs to the scene whose span contains its onset, so the mouth
+    moves exactly when that sentence's words are heard.
+    """
+    by_scene: dict[str, list[dict[str, object]]] = {}
+    for scene, start in zip(scenes, starts, strict=False):
+        if scene.visual_system != "character":
+            continue
+        end = start + scene.duration_in_frames
+        cues: list[dict[str, object]] = []
+        for timing in timings:
+            onset = round(timing.start_seconds * FPS)
+            if not start <= onset < end:
+                continue
+            offset = round((timing.start_seconds + timing.duration_seconds) * FPS)
+            cue_end = min(max(offset, onset + 1), end)
+            cues.append({
+                "text": timing.text,
+                "startFrame": onset - start,
+                "durationInFrames": cue_end - onset,
+            })
+        if cues:
+            by_scene[scene.id] = cues
+    return by_scene
+
+
+def _narration_word_timings(
+    raw_timings: tuple[dict[str, float | str], ...],
+) -> list[WordTiming]:
+    return [
+        WordTiming(
+            text=str(entry["text"]),
+            start_seconds=float(entry["start"]),
+            duration_seconds=float(entry["duration"]),
+        )
+        for entry in raw_timings
+    ]
+
+
+def _retimed_plan(plan: object, spans: list, total_frames: int) -> object:
+    """Rebuild the plan so each scene starts exactly at its narration start.
+
+    The first scene covers the lead-in; each following scene spans from its
+    sentence's first word to the next sentence's first word. Every scene keeps
+    at least MIN_SCENE_FRAMES. The planner's narration content, ordering and
+    visual systems are untouched — only durations change.
+    """
+    from openmontage.planner import ScenePlan
+
+    scenes: list[ScenePlan] = list(plan.scenes)  # type: ignore[attr-defined]
+    if len(spans) != len(scenes) or not spans:
+        return plan
+
+    starts = [max(0, round(span.start_seconds * FPS)) for span in spans]
+    starts[0] = 0
+    for index in range(1, len(starts)):
+        starts[index] = max(starts[index], starts[index - 1] + MIN_SCENE_FRAMES)
+
+    durations: list[int] = []
+    for index in range(len(scenes)):
+        end = starts[index + 1] if index + 1 < len(scenes) else total_frames
+        durations.append(max(MIN_SCENE_FRAMES, end - starts[index]))
+
+    overshoot = sum(durations) - total_frames
+    if overshoot > 0:
+        durations[-1] = max(MIN_SCENE_FRAMES, durations[-1] - overshoot)
+        total_frames = sum(durations)
+
+    retimed = []
+    for scene, duration in zip(scenes, durations, strict=False):
+        if scene.duration_in_frames == duration:
+            retimed.append(scene)
+        else:
+            retimed.append(scene.model_copy(update={"duration_in_frames": duration}))
+
+    return plan.model_copy(update={
+        "scenes": retimed,
+        "target_duration_frames": total_frames,
+    })
 
 
 class LocalWorker:
@@ -31,6 +132,14 @@ class LocalWorker:
         self.artifacts_dir = artifacts_dir
         self.renderer = renderer
         self.tts_provider = tts_provider
+        self._edge_provider: EdgeTTSProvider | None = None
+
+    def _provider_for(self, provider_name: str | None) -> TTSProvider | None:
+        if provider_name == "edge":
+            if self._edge_provider is None:
+                self._edge_provider = EdgeTTSProvider()
+            return self._edge_provider
+        return self.tts_provider
 
     def process_once(self) -> bool:
         job = self.store.claim_next()
@@ -55,9 +164,11 @@ class LocalWorker:
             audio_tracks = list(request.get("audio_tracks", []))
             narration = request.get("narration")
             narration_frames: int | None = None
+            narration_timings: list[WordTiming] = []
 
             if narration is not None:
-                if self.tts_provider is None:
+                provider = self._provider_for(narration.get("provider"))
+                if provider is None:
                     raise RuntimeError(
                         "Narration was requested but no TTS provider is configured."
                     )
@@ -68,7 +179,7 @@ class LocalWorker:
                 narration_asset = f"generated/{job_id}.wav"
                 generated_narration_path = audio_root / narration_asset
                 raise_if_cancelled()
-                result = self.tts_provider.synthesize(
+                result = provider.synthesize(
                     request["script"],
                     generated_narration_path,
                     lang_code=narration["lang_code"],
@@ -101,17 +212,19 @@ class LocalWorker:
                         "fade_out_frames": fade_out_frames,
                     }
                 )
+                narration_timings = _narration_word_timings(result.word_timings)
 
             from math import ceil
 
             requested_timeline_frames = max(
                 18 * 30,
-                narration_frames or 0,
+                (narration_frames or 0) + NARRATION_TAIL_FRAMES if narration_frames else 0,
                 max(
                     (
                         int(track.get("start_frame", 0))
                         + int(track["duration_in_frames"])
                         for track in audio_tracks
+                        if track.get("kind") != "music"
                     ),
                     default=0,
                 ),
@@ -123,6 +236,19 @@ class LocalWorker:
                 profile=request["profile"],
                 target_duration_seconds=target_duration_seconds,
             )
+            caption_cues: list[dict[str, object]] = []
+            speech_map: dict[str, list[dict[str, object]]] = {}
+            if narration_timings:
+                total_frames = narration_frames + NARRATION_TAIL_FRAMES
+                spans = sentence_spans(request["script"], narration_timings)
+                plan = _retimed_plan(plan, spans, total_frames)
+                if narration.get("captions", True):
+                    caption_cues = build_caption_cues(narration_timings)
+                speech_map = _speech_by_scene(
+                    plan.scenes,
+                    _scene_starts(plan.scenes),
+                    narration_timings,
+                )
             video_duration_frames = sum(
                 scene.duration_in_frames for scene in plan.scenes
             )
@@ -156,7 +282,13 @@ class LocalWorker:
                         "fade_out_frames": 60,
                     }
                 )
-            props = build_video_props_from_plan(plan, audio_tracks)
+            props = build_video_props_from_plan(
+                plan,
+                audio_tracks,
+                captions=caption_cues,
+                chrome=not caption_cues,
+                speech_by_scene=speech_map,
+            )
             raise_if_cancelled()
 
             renderer_dir = getattr(self.renderer, "renderer_dir", None)

@@ -269,6 +269,9 @@ class RemotionRenderer:
 def build_video_props_from_plan(
     plan: Any,
     audio_tracks: list[dict[str, Any]] | None = None,
+    captions: list[dict[str, Any]] | None = None,
+    chrome: bool = True,
+    speech_by_scene: dict[str, list[dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Translate a validated production plan into the Remotion scene contract.
 
@@ -277,10 +280,15 @@ def build_video_props_from_plan(
     """
     scenes: list[dict[str, Any]] = []
     for scene in plan.scenes:
-        common = {
+        common: dict[str, Any] = {
             "id": scene.id,
             "durationInFrames": scene.duration_in_frames,
         }
+        if scene.environment_setting is not None and scene.environment_time is not None:
+            common["environment"] = {
+                "setting": scene.environment_setting,
+                "time": scene.environment_time,
+            }
         if scene.visual_system == "text":
             scenes.append({**common, "type": "text", "text": scene.narration})
         elif scene.visual_system == "line-art":
@@ -290,15 +298,34 @@ def build_video_props_from_plan(
                 "title": scene.narration,
                 "gait": "walk",
             })
-        elif scene.visual_system == "character":
+        elif scene.visual_system == "lottie":
             scenes.append({
+                **common,
+                "type": "lottie",
+                "icon": scene.lottie_icon,
+                "title": scene.narration,
+            })
+        elif scene.visual_system == "peep":
+            scenes.append({
+                **common,
+                "type": "peep",
+                "character": scene.peep_character,
+                "pose": scene.peep_pose,
+                "title": scene.narration,
+            })
+        elif scene.visual_system == "character":
+            scene_props = {
                 **common,
                 "type": "character",
                 "character": "line-figure",
                 "action": scene.character_action,
                 "expression": scene.character_expression or "neutral",
                 "title": scene.narration,
-            })
+            }
+            scene_speech = (speech_by_scene or {}).get(scene.id)
+            if scene_speech:
+                scene_props["speech"] = scene_speech
+            scenes.append(scene_props)
         else:
             raise RenderError(
                 "Blender sequence scenes are not yet executable: frame assets "
@@ -326,10 +353,27 @@ def build_video_props_from_plan(
             "fadeOutFrames": int(track.get("fade_out_frames", 0)),
         })
 
+    normalized_captions: list[dict[str, Any]] = []
+    for cue in captions or []:
+        text = str(cue.get("text", "")).strip()
+        start = int(cue.get("start_frame", -1))
+        duration = int(cue.get("duration_in_frames", 0))
+        if not text or len(text) > 200:
+            raise ValueError("Caption cues require readable text of at most 200 characters.")
+        if start < 0 or duration < 1 or start + duration > total_duration:
+            raise ValueError(f"Caption cue '{text}' falls outside the video timeline.")
+        normalized_captions.append({
+            "text": text,
+            "startFrame": start,
+            "durationInFrames": duration,
+        })
+
     return {
         "title": plan.title,
         "profile": plan.profile,
         "scenes": scenes,
         "audioTracks": normalized_tracks,
+        "captions": normalized_captions,
+        "chrome": chrome,
     }
 

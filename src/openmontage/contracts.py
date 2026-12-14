@@ -53,20 +53,38 @@ class NarrationRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    provider: Literal["kokoro"] = "kokoro"
-    lang_code: str = "a"
-    voice: str = Field(default="af_heart", min_length=1, max_length=80)
+    provider: Literal["kokoro", "edge"] = "edge"
+    lang_code: str = "en-US"
+    voice: str = Field(default="", min_length=0, max_length=80)
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
     volume: float = Field(default=1.0, ge=0.0, le=1.0)
+    captions: bool = True
     fade_in_frames: int = Field(default=3, ge=0, le=300)
     fade_out_frames: int = Field(default=6, ge=0, le=300)
 
     @field_validator("lang_code")
     @classmethod
     def validate_language(cls, value: str) -> str:
-        if value not in KOKORO_LANGUAGES:
-            raise ValueError(f"Unsupported Kokoro language code: {value}.")
+        if value in KOKORO_LANGUAGES:
+            return value
+        locale_parts = value.split("-")
+        if len(locale_parts) != 2 or len(locale_parts[0]) != 2:
+            raise ValueError(f"Unsupported narration language: {value}.")
+        if not all(part.isalnum() for part in locale_parts):
+            raise ValueError(f"Unsupported narration language: {value}.")
         return value
+
+    @model_validator(mode="after")
+    def resolve_provider_defaults(self) -> "NarrationRequest":
+        if self.provider == "kokoro":
+            if self.voice == "":
+                self.voice = "af_heart"
+            if self.lang_code == "en-US":
+                self.lang_code = "a"
+        elif self.provider == "edge":
+            if self.voice == "":
+                self.voice = "en-US-AndrewMultilingualNeural"
+        return self
 
 
 class JobCreateRequest(BaseModel):
