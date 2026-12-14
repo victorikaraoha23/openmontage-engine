@@ -3,6 +3,7 @@ import { Composition } from "remotion";
 import { getTotalDurationInFrames } from "./contracts";
 import { OpenMontageComposition, type VideoProps } from "./composition";
 import { getProfile } from "./profiles";
+import { WalkTest } from "./characters/WalkCycle";
 
 const defaultProps: VideoProps = {
   profile: "portrait",
@@ -31,5 +32,14 @@ export const RemotionRoot: React.FC = () => (
         />
       );
     })}
+    <Composition
+      id="WalkTest"
+      component={WalkTest}
+      durationInFrames={300}
+      fps={30}
+      width={1080}
+      height={1920}
+      defaultProps={{}}
+    />
   </>
 );
